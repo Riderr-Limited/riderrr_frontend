@@ -37,6 +37,54 @@ export function isWorkBlock(code: string | null): code is WorkBlockCode {
 }
 
 /* -------------------------------------------------------------------------- */
+/*                              One job at a time                             */
+/* -------------------------------------------------------------------------- */
+
+export type ActiveJobType = "delivery" | "ride" | "errand" | "pod";
+
+/** The job a rider is busy with, as the backend reports it (409 ACTIVE_JOB, online-status). */
+export interface ActiveJob {
+  type: ActiveJobType;
+  id: string;
+  referenceId?: string | null;
+  status: string;
+}
+
+/** Statuses the backend counts as "busy" (services/rider/activeJob.service.js). */
+export const ACTIVE_JOB_STATUSES: Record<ActiveJobType, string[]> = {
+  delivery: ["assigned", "picked_up", "rescue_requested"],
+  ride: ["assigned", "accepted", "arrived", "picked_up", "started", "ongoing"],
+  errand: ["RIDER_ASSIGNED", "ACCEPTED", "IN_PROGRESS", "AT_PICKUP"],
+  pod: ["OUT_FOR_DELIVERY", "AWAITING_CUSTOMER"],
+};
+
+export const ACTIVE_JOB_LABEL: Record<ActiveJobType, string> = {
+  delivery: "delivery",
+  ride: "ride",
+  errand: "errand",
+  pod: "pay-on-delivery job",
+};
+
+export function activeJobHref(job: Pick<ActiveJob, "type" | "id">): string {
+  switch (job.type) {
+    case "delivery":
+      return `/app/rider/deliveries/${job.id}`;
+    case "ride":
+      return `/app/rider/rides/${job.id}`;
+    case "pod":
+      return `/app/rider/pod/${job.id}`;
+    default:
+      return "/app/rider/jobs?tab=errands";
+  }
+}
+
+/** The active job from a 409 ACTIVE_JOB error, or null. */
+export function activeJobFromError(error: unknown): ActiveJob | null {
+  if (apiCode(error) !== "ACTIVE_JOB") return null;
+  return apiErrorBody<{ activeJob?: ActiveJob }>(error)?.activeJob ?? null;
+}
+
+/* -------------------------------------------------------------------------- */
 /*                                   Sign up                                  */
 /* -------------------------------------------------------------------------- */
 
@@ -550,7 +598,11 @@ export const riderApi = {
     api.put<Envelope<unknown>>("/driver/profile", body).then((r) => r.data),
 
   /* Status and location */
-  setOnline: (isOnline: boolean) => api.post<Envelope<unknown>>("/driver/online-status", { isOnline }).then((r) => r.data),
+  /** Mid-job, going online returns 200 with isAvailable false and the activeJob. */
+  setOnline: (isOnline: boolean) =>
+    api
+      .post<Envelope<{ isOnline: boolean; isAvailable?: boolean; activeJob?: ActiveJob | null }>>("/driver/online-status", { isOnline })
+      .then((r) => r.data),
   setAvailable: (isAvailable: boolean) => api.post("/driver/availability", { isAvailable }),
   sendLocation: (c: { lat: number; lng: number; accuracy?: number | null; heading?: number | null; speed?: number | null }) =>
     api.post("/driver/location", {

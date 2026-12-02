@@ -5,12 +5,16 @@ import { io } from "socket.io-client";
 import { SOCKET_URL, errorMessage } from "./api";
 import { useInterval } from "./hooks";
 import type { Coords } from "./maps";
+import { errands as errandsApi, pod as podApi } from "./services";
 import {
+  ACTIVE_JOB_STATUSES,
   RIDE_ACTIVE,
+  activeJobFromError,
   apiCode,
   apiErrorBody,
   isWorkBlock,
   riderApi,
+  type ActiveJob,
   type DeliveryOffer,
   type KycStatus,
   type Ride,
@@ -53,6 +57,11 @@ interface RiderRuntime {
   block: WorkBlock | null;
   clearBlock: () => void;
   isOnline: boolean;
+  /** Any job in progress (delivery, ride, errand or pay-on-delivery): the rider stays online and tracked but gets no new offers. */
+  busy: boolean;
+  activeJob: ActiveJob | null;
+  /** Record a job the server says the rider is busy with (409 ACTIVE_JOB). */
+  noteActiveJob: (job: ActiveJob) => void;
   toggling: boolean;
   setOnline: (next: boolean) => Promise<void>;
   location: Coords | null;
@@ -103,12 +112,24 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
   const [allDeliveries, setAllDeliveries] = useState<Delivery[]>([]);
   const [deliveriesLoaded, setDeliveriesLoaded] = useState(false);
   const [activeRide, setActiveRide] = useState<Ride | null>(null);
+  const [otherJob, setOtherJob] = useState<ActiveJob | null>(null);
+  // What the server last said the rider is busy with; covers the gap until the job lists catch up.
+  const [serverJob, setServerJob] = useState<ActiveJob | null>(null);
   const dismissed = useRef<Set<string>>(new Set());
   const lastPush = useRef(0);
   const latest = useRef<Coords | null>(null);
 
   const activeDeliveries = allDeliveries.filter((d) => DELIVERY_ACTIVE_FOR_RIDER.includes(d.status));
-  const busy = activeDeliveries.length > 0 || !!activeRide;
+  const activeJob: ActiveJob | null = activeDeliveries[0]
+    ? { type: "delivery", id: activeDeliveries[0]._id, status: activeDeliveries[0].status }
+    : activeRide
+      ? { type: "ride", id: activeRide._id, referenceId: activeRide.referenceId, status: activeRide.status }
+      : otherJob ?? serverJob;
+  const busy = !!activeJob;
+  const busyRef = useRef(busy);
+  useEffect(() => {
+    busyRef.current = busy;
+  }, [busy]);
   const isIndividual = kyc?.onboardingType === "individual";
   const canWork = !!kyc?.canWork && !block;
 
@@ -145,9 +166,36 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
     }
   }, []);
 
+  // Errands and pay-on-delivery jobs count as busy too (the backend blocks new jobs during them).
+  const refreshOtherJobs = useCallback(async () => {
+    const [e, p] = await Promise.allSettled([errandsApi.list(), podApi.list()]);
+    if (e.status === "rejected" && p.status === "rejected") return false;
+    const errand = e.status === "fulfilled" ? e.value.find((x) => ACTIVE_JOB_STATUSES.errand.includes(x.status)) : undefined;
+    const order = p.status === "fulfilled" ? p.value.find((x) => ACTIVE_JOB_STATUSES.pod.includes(x.status)) : undefined;
+    setOtherJob(
+      errand
+        ? { type: "errand", id: errand._id, referenceId: errand.referenceId, status: errand.status }
+        : order
+          ? { type: "pod", id: order._id, referenceId: order.referenceId, status: order.status }
+          : null,
+    );
+    return true;
+  }, []);
+
   const refreshJobs = useCallback(async () => {
-    await Promise.all([refreshDeliveries(), refreshRide()]);
-  }, [refreshDeliveries, refreshRide]);
+    const [, , others] = await Promise.all([refreshDeliveries(), refreshRide(), refreshOtherJobs()]);
+    // The lists are now authoritative; drop the server's hint once they've loaded.
+    if (others) setServerJob(null);
+  }, [refreshDeliveries, refreshRide, refreshOtherJobs]);
+
+  const noteActiveJob = useCallback(
+    (job: ActiveJob) => {
+      setServerJob(job);
+      setOffer(null);
+      refreshJobs();
+    },
+    [refreshJobs],
+  );
 
   /* ------------------------------ Startup ----------------------------- */
 
@@ -164,7 +212,10 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
       if (!stored || !status?.canWork) return;
       riderApi
         .setOnline(true)
-        .then(() => setIsOnline(true))
+        .then((res) => {
+          setIsOnline(true);
+          if (res.data?.activeJob) setServerJob(res.data.activeJob);
+        })
         .catch((e) => {
           const b = toWorkBlock(e);
           if (b) setBlock(b);
@@ -188,8 +239,16 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
   const setOnline = useCallback(async (next: boolean) => {
     setToggling(true);
     try {
-      await riderApi.setOnline(next);
-      if (next) await riderApi.setAvailable(true).catch(() => {});
+      const res = await riderApi.setOnline(next);
+      const job = next ? res.data?.activeJob ?? null : null;
+      if (job) setServerJob(job);
+      // Mid-job the rider is online only so the customer can track them; don't mark them free for new jobs.
+      if (next && !job && !busyRef.current) {
+        await riderApi.setAvailable(true).catch((e) => {
+          const busyWith = activeJobFromError(e);
+          if (busyWith) setServerJob(busyWith);
+        });
+      }
       setIsOnline(next);
       setBlock(null);
       rememberOnline(next);
@@ -213,8 +272,10 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
 
   /* ------------------------------ Location ----------------------------- */
 
+  // Shared while online, and during a job even when offline (the backend accepts it), so the customer can always track the rider.
+  const shareLocation = isOnline || busy;
   useEffect(() => {
-    if (!isOnline) return;
+    if (!shareLocation) return;
     if (!navigator.geolocation) {
       setLocationError("This browser can't share your location, so you won't be offered jobs.");
       return;
@@ -257,7 +318,7 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
       navigator.geolocation.clearWatch(watchId);
       window.clearInterval(keepAlive);
     };
-  }, [isOnline]);
+  }, [shareLocation]);
 
   /* ------------------------------- Offers ------------------------------ */
 
@@ -270,6 +331,12 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
 
     for (const res of [deliveriesRes, ridesRes]) {
       if (res.status === "rejected") {
+        const busyWith = activeJobFromError(res.reason);
+        if (busyWith) {
+          // 409 ACTIVE_JOB: the server knows about a job we haven't picked up yet.
+          noteActiveJob(busyWith);
+          return;
+        }
         const b = toWorkBlock(res.reason);
         if (b) {
           setBlock(b);
@@ -299,7 +366,7 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
       if (next) notify(next);
       return next;
     });
-  }, []);
+  }, [noteActiveJob]);
 
   useInterval(pollOffers, shouldLookForOffers ? OFFER_POLL_MS : null);
 
@@ -347,6 +414,9 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
         block,
         clearBlock,
         isOnline,
+        busy,
+        activeJob,
+        noteActiveJob,
         toggling,
         setOnline,
         location,

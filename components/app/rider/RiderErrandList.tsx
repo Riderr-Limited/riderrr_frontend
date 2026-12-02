@@ -1,17 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { errorMessage } from "@/lib/app/api";
 import { errandStatus, formatDateTime, humanize, naira } from "@/lib/app/format";
 import { errands } from "@/lib/app/services";
+import { activeJobFromError, activeJobHref } from "@/lib/app/rider-api";
 import type { Errand } from "@/lib/app/types";
 import { Button, KeyValue, Modal, Notice, StatusBadge } from "../ui";
 import { Detail, DetailGrid, ExpandableRow } from "../Expandable";
 import { MoneyField } from "../customer/ErrandFlow";
 
 export function RiderErrandList({ items, onChanged }: { items: Errand[]; onChanged: () => void }) {
+  const router = useRouter();
   const [actingId, setActingId] = useState<string | null>(null);
   const [expense, setExpense] = useState<Errand | null>(null);
   const [spent, setSpent] = useState("");
@@ -32,7 +35,11 @@ export function RiderErrandList({ items, onChanged }: { items: Errand[]; onChang
       toast.success(done);
       onChanged();
     } catch (e) {
-      toast.error(errorMessage(e, "We couldn't update this errand."));
+      const busyWith = activeJobFromError(e);
+      toast.error(
+        errorMessage(e, "We couldn't update this errand."),
+        busyWith ? { action: { label: "Open job", onClick: () => router.push(activeJobHref(busyWith)) } } : undefined,
+      );
     } finally {
       setActingId(null);
     }

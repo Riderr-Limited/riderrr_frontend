@@ -7,6 +7,7 @@ import { ArrowLeft, CheckCircle2, LifeBuoy, MessageSquare, Navigation, Phone, XC
 import { toast } from "sonner";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { RouteMap } from "@/components/app/RouteMap";
+import { OfflineDuringJobNotice } from "@/components/app/rider/kit";
 import { Button, KeyValue, Modal, Notice, PageLoader, ReasonModal, StatusBadge } from "@/components/app/ui";
 import { errorMessage } from "@/lib/app/api";
 import { formatDateTime, humanize, naira, riderDeliveryStatus, shortRef } from "@/lib/app/format";
@@ -127,6 +128,7 @@ export default function RiderDeliveryPage() {
         />
 
         <div className="space-y-5">
+          {(toPickup || inTransit) && <OfflineDuringJobNotice />}
           {!done && target && (
             <div className="rounded-lg border border-brand-hairline p-4">
               <p className="dash-eyebrow">{toPickup ? "Next: pick up from" : "Next: deliver to"}</p>

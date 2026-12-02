@@ -11,9 +11,9 @@ import { BreakControl } from "@/components/app/rider/BreakControl";
 import { Panel, ProgressBar, WorkBlockNotice } from "@/components/app/rider/kit";
 import { Notice, Section, Spinner, StatusBadge } from "@/components/app/ui";
 import { cn } from "@/lib/utils";
-import { formatDateTime, greeting, naira, rideStatus } from "@/lib/app/format";
+import { formatDateTime, greeting, humanize, naira, rideStatus } from "@/lib/app/format";
 import { useResource } from "@/lib/app/hooks";
-import { riderApi, type KycStatus } from "@/lib/app/rider-api";
+import { ACTIVE_JOB_LABEL, activeJobHref, riderApi, type KycStatus } from "@/lib/app/rider-api";
 import { WorkBlockError, blockRoute, useRider } from "@/lib/app/rider-runtime";
 import { useSession } from "@/lib/app/session";
 
@@ -30,7 +30,7 @@ const NEXT_STEP_COPY: Record<string, { title: string; body: string; cta: string;
 export default function RiderHome() {
   const router = useRouter();
   const user = useSession((s) => s.user);
-  const { kyc, kycLoaded, canWork, block, isIndividual, isOnline, toggling, setOnline, location, locationError, activeDeliveries, activeRide, deliveriesLoaded } = useRider();
+  const { kyc, kycLoaded, canWork, block, isIndividual, isOnline, busy, activeJob, toggling, setOnline, location, locationError, activeDeliveries, activeRide, deliveriesLoaded } = useRider();
   const [confirmOffline, setConfirmOffline] = useState(false);
   const dash = useResource(riderApi.dashboard, { enabled: !!kyc?.canWork, pollMs: 120000 });
   const schedule = useResource(riderApi.schedule, { enabled: !!kyc?.canWork });
@@ -57,7 +57,6 @@ export default function RiderHome() {
   };
 
   const firstName = user?.name?.split(" ")[0];
-  const busy = activeDeliveries.length > 0 || !!activeRide;
   const notReady = kycLoaded && kyc && !kyc.canWork;
   const paused = !!schedule.data?.status.paused;
   const today = dash.data?.today;
@@ -70,23 +69,33 @@ export default function RiderHome() {
           {greeting()}
           {firstName ? `, ${firstName}` : ""}
         </p>
-        <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">{notReady ? "Let's get you riding" : paused ? "You're on a break" : isOnline ? "You're online" : "You're offline"}</h1>
+        <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">{notReady ? "Let's get you riding" : isOnline && busy ? "You're on a job" : paused ? "You're on a break" : isOnline ? "You're online" : "You're offline"}</h1>
       </div>
 
       {notReady && kyc && <OnboardingBanner kyc={kyc} />}
       {block && !notReady && <WorkBlockNotice block={block} className="mb-6" />}
+      {busy && !isOnline && !notReady && (
+        <Notice tone="warning" className="mb-6">
+          <p>You have a job in progress and you&apos;re offline. Your location is still shared for this job — go online so you&apos;re ready for offers when it&apos;s done.</p>
+          <button type="button" className="mt-1.5 font-medium underline" onClick={toggle} disabled={toggling}>
+            Go online now
+          </button>
+        </Notice>
+      )}
 
       <div className={cn("mb-8 rounded-lg border border-brand-hairline p-5", notReady && "opacity-60")}>
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span className={cn("size-2.5 rounded-full", isOnline ? (paused ? "bg-amber-500" : "bg-emerald-500") : "bg-brand-ink-faint")} />
+            <span className={cn("size-2.5 rounded-full", isOnline ? (busy ? "bg-brand-primary" : paused ? "bg-amber-500" : "bg-emerald-500") : "bg-brand-ink-faint")} />
             <div>
-              <p className="text-sm font-medium">{isOnline ? (paused ? "Online, no new offers" : "Accepting jobs") : "Not accepting jobs"}</p>
+              <p className="text-sm font-medium">{isOnline ? (busy ? "Online · on a job" : paused ? "Online, no new offers" : "Accepting jobs") : "Not accepting jobs"}</p>
               <p className="text-[13px] text-brand-ink-muted">
                 {notReady
                   ? "Finish the steps above to go online."
                   : busy
-                    ? "Finish your current job to get new offers."
+                    ? isOnline
+                      ? "No new offers until you finish this job. Stay online so the customer can track you."
+                      : "Your location is still shared for this job. Go online to get offers when it's done."
                     : isOnline
                       ? "Keep this tab open — offers pop up here."
                       : "Go online to start getting delivery and ride offers."}
@@ -98,7 +107,8 @@ export default function RiderHome() {
             role="switch"
             aria-checked={isOnline}
             aria-label={isOnline ? "Go offline" : "Go online"}
-            disabled={toggling || (!!notReady && !isOnline)}
+            title={isOnline && busy ? "Finish your current job before going offline" : undefined}
+            disabled={toggling || (!!notReady && !isOnline) || (isOnline && busy)}
             onClick={() => (isOnline ? setConfirmOffline(true) : toggle())}
             className={cn(
               "relative h-7 w-12 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary disabled:opacity-60",
@@ -109,7 +119,7 @@ export default function RiderHome() {
           </button>
         </div>
 
-        {confirmOffline && (
+        {confirmOffline && !busy && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md bg-brand-canvas-soft px-3 py-2.5 text-sm">
             <span>Stop getting job offers?</span>
             <span className="flex gap-2">
@@ -155,7 +165,7 @@ export default function RiderHome() {
         )}
       </div>
 
-      {(activeRide || activeDeliveries.length > 0 || !notReady) && (
+      {(busy || !notReady) && (
         <Section
           title="Current jobs"
           action={
@@ -166,7 +176,7 @@ export default function RiderHome() {
         >
           {!deliveriesLoaded ? (
             <div className="dash-skeleton h-20 rounded-lg" />
-          ) : !activeRide && activeDeliveries.length === 0 ? (
+          ) : !busy ? (
             <div className="rounded-lg border border-brand-hairline">
               <EmptyState
                 title={isOnline ? "No active jobs" : "You're offline"}
@@ -191,6 +201,18 @@ export default function RiderHome() {
               {activeDeliveries.map((d) => (
                 <RiderDeliveryRow key={d._id} d={d} />
               ))}
+              {activeJob && (activeJob.type === "errand" || activeJob.type === "pod") && (
+                <li className="bg-white">
+                  <Link href={activeJobHref(activeJob)} className="flex items-center gap-4 px-4 py-4 hover:bg-brand-canvas-soft/60 sm:px-5">
+                    <div className="min-w-0 flex-1 text-sm">
+                      <p className="font-medium first-letter:uppercase">{ACTIVE_JOB_LABEL[activeJob.type]} in progress</p>
+                      <p className="mt-0.5 text-[13px] text-brand-ink-muted">{activeJob.referenceId ?? "Open it to continue"}</p>
+                    </div>
+                    <StatusBadge tone="info">{humanize(activeJob.status)}</StatusBadge>
+                    <ChevronRight aria-hidden className="size-4 shrink-0 text-brand-ink-faint" />
+                  </Link>
+                </li>
+              )}
             </ul>
           )}
         </Section>

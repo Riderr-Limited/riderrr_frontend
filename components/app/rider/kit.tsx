@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import React, { useId, useRef } from "react";
+import React, { useId, useRef, useState } from "react";
+import { toast } from "sonner";
 import { ArrowRight, FileText, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { naira } from "@/lib/app/format";
-import { blockRoute, type WorkBlock } from "@/lib/app/rider-runtime";
+import { blockRoute, useRider, type WorkBlock } from "@/lib/app/rider-runtime";
 import { Notice } from "../ui";
 
 /** Bordered panel with a small heading — the building block of rider screens. */
@@ -187,6 +188,38 @@ export function FilePick({
         }}
       />
     </div>
+  );
+}
+
+/**
+ * Shown on a job screen when the rider is offline. Location is still shared
+ * during a job (the backend accepts it offline), but offers need them online.
+ */
+export function OfflineDuringJobNotice({ className }: { className?: string }) {
+  const { isOnline, setOnline, toggling } = useRider();
+  const [error, setError] = useState<string | null>(null);
+  if (isOnline) return null;
+  return (
+    <Notice tone="warning" className={className}>
+      <p>You&apos;re offline. Your location is still shared with the customer for this job — go online so you&apos;re ready for offers when it&apos;s done.</p>
+      {error && <p className="mt-1 text-xs">{error}</p>}
+      <button
+        type="button"
+        className="mt-1.5 font-medium underline"
+        disabled={toggling}
+        onClick={async () => {
+          setError(null);
+          try {
+            await setOnline(true);
+            toast.success("You're online. New offers resume when this job is done.");
+          } catch (e) {
+            setError(e instanceof Error ? e.message : "We couldn't put you online.");
+          }
+        }}
+      >
+        {toggling ? "Going online…" : "Go online"}
+      </button>
+    </Notice>
   );
 }
 

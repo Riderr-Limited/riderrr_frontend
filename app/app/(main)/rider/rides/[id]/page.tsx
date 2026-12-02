@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ArrowLeft, Navigation, Phone, XCircle } from "lucide-react";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { RouteMap } from "@/components/app/RouteMap";
+import { OfflineDuringJobNotice } from "@/components/app/rider/kit";
 import { Button, KeyValue, Modal, Notice, PageLoader, ReasonModal, StatusBadge } from "@/components/app/ui";
 import { errorMessage } from "@/lib/app/api";
 import { formatDateTime, humanize, naira, rideStatus, shortRef } from "@/lib/app/format";
@@ -103,6 +104,7 @@ export default function RiderRidePage() {
         <RouteMap pickup={pickup} dropoff={dropoff} self={location} className="h-64 rounded-lg border border-brand-hairline sm:h-80 lg:h-[460px]" />
 
         <div className="space-y-5">
+          {!done && <OfflineDuringJobNotice />}
           {!done && (
             <div className="rounded-lg border border-brand-hairline p-4">
               <p className="dash-eyebrow">{toPickup ? "Next: pick up the customer at" : atPickup ? "Waiting for the customer at" : "Next: drop off at"}</p>

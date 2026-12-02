@@ -2,18 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Banknote, CreditCard } from "lucide-react";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { errorMessage } from "@/lib/app/api";
 import { humanize, naira } from "@/lib/app/format";
-import { apiCode, riderApi, rideStopCoords } from "@/lib/app/rider-api";
+import { activeJobFromError, activeJobHref, apiCode, riderApi, rideStopCoords } from "@/lib/app/rider-api";
 import { toWorkBlock, useRider } from "@/lib/app/rider-runtime";
 import { Button, Modal, Notice, StatusBadge } from "../ui";
 import { RouteMap } from "../RouteMap";
 
 /** Incoming delivery or ride offer, shown over any rider page while online. */
 export function RequestModal() {
-  const { offer, dismissOffer, refreshJobs } = useRider();
+  const { offer, dismissOffer, refreshJobs, noteActiveJob } = useRider();
   const router = useRouter();
   const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +43,13 @@ export function RequestModal() {
       router.push(isRide ? `/app/rider/rides/${job._id}` : `/app/rider/deliveries/${job._id}`);
     } catch (e) {
       const code = apiCode(e);
+      const busyWith = activeJobFromError(e);
+      if (busyWith) {
+        // One job at a time: close the offer and point the rider back to what they're on.
+        toast.error(errorMessage(e), { action: { label: "Open job", onClick: () => router.push(activeJobHref(busyWith)) } });
+        noteActiveJob(busyWith);
+        return;
+      }
       if (code === "NOT_OFFERED_YET") {
         // Not this rider's wave yet; keep the card and let them try again shortly.
         setWaiting(true);
