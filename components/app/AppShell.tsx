@@ -5,8 +5,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React from "react";
 import {
+  BarChart3,
   Bell,
   Bike,
+  CalendarClock,
+  Flame,
+  Gift,
   Home,
   LifeBuoy,
   Package,
@@ -32,11 +36,47 @@ const CUSTOMER_NAV: NavItem[] = [
   { href: "/app/profile", label: "Profile", icon: UserRound, match: (p) => p.startsWith("/app/profile") || p.startsWith("/app/notifications") },
 ];
 
+const RIDER_HOME: NavItem = { href: "/app/rider", label: "Home", icon: Home, match: (p) => p === "/app/rider" || p.startsWith("/app/rider/onboarding") };
+const RIDER_JOBS: NavItem = {
+  href: "/app/rider/jobs",
+  label: "Jobs",
+  icon: Package,
+  match: (p) => p.startsWith("/app/rider/jobs") || p.startsWith("/app/rider/deliveries") || p.startsWith("/app/rider/rides") || p.startsWith("/app/rider/pod"),
+};
+const RIDER_EARNINGS: NavItem = {
+  href: "/app/rider/earnings",
+  label: "Earnings",
+  icon: Wallet,
+  match: (p) => p.startsWith("/app/rider/earnings") || p.startsWith("/app/rider/commission"),
+};
+
+/** Bottom bar on phones: the four places a rider goes most. Everything else is under Profile. */
 const RIDER_NAV: NavItem[] = [
-  { href: "/app/rider", label: "Home", icon: Home, match: (p) => p === "/app/rider" },
-  { href: "/app/rider/jobs", label: "Jobs", icon: Package, match: (p) => p.startsWith("/app/rider/jobs") || p.startsWith("/app/rider/deliveries") || p.startsWith("/app/rider/pod") },
+  RIDER_HOME,
+  RIDER_JOBS,
+  RIDER_EARNINGS,
+  {
+    href: "/app/profile",
+    label: "Profile",
+    icon: UserRound,
+    match: (p) =>
+      p.startsWith("/app/profile") ||
+      p.startsWith("/app/notifications") ||
+      p.startsWith("/app/support") ||
+      ["/app/rider/vehicle", "/app/rider/bank", "/app/rider/documents", "/app/rider/hotspots", "/app/rider/schedule", "/app/rider/rewards", "/app/rider/performance"].some((x) => p.startsWith(x)),
+  },
+];
+
+/** Desktop sidebar for riders. */
+const RIDER_SIDEBAR: NavItem[] = [
+  RIDER_HOME,
+  RIDER_JOBS,
+  RIDER_EARNINGS,
+  { href: "/app/rider/hotspots", label: "Hotspots", icon: Flame },
+  { href: "/app/rider/schedule", label: "Schedule", icon: CalendarClock },
+  { href: "/app/rider/rewards", label: "Bonuses", icon: Gift },
+  { href: "/app/rider/performance", label: "Performance", icon: BarChart3 },
   { href: "/app/support", label: "Support", icon: LifeBuoy },
-  { href: "/app/profile", label: "Profile", icon: UserRound, match: (p) => p.startsWith("/app/profile") || p.startsWith("/app/notifications") || p.startsWith("/app/rider/earnings") || p.startsWith("/app/rider/vehicle") },
 ];
 
 function isActive(item: NavItem, path: string) {
@@ -49,6 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const online = useOnlineStatus();
   const isRider = user?.role === "driver";
   const nav = isRider ? RIDER_NAV : CUSTOMER_NAV;
+  const sidebar = isRider ? RIDER_SIDEBAR : CUSTOMER_NAV;
   const homeHref = isRider ? "/app/rider" : "/app";
 
   return (
@@ -71,8 +112,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </div>
 
-        <nav aria-label="Main" className="flex-1 space-y-0.5 px-3 pt-4">
-          {nav.map((item) => {
+        <nav aria-label="Main" className="flex-1 space-y-0.5 overflow-y-auto px-3 pt-4">
+          {sidebar.map((item) => {
             const active = isActive(item, path);
             return (
               <Link
@@ -91,21 +132,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
-          {isRider && (
-            <Link
-              href="/app/rider/earnings"
-              aria-current={path.startsWith("/app/rider/earnings") ? "page" : undefined}
-              className={cn(
-                "flex h-9 items-center gap-3 rounded-md px-3 text-sm transition-colors",
-                path.startsWith("/app/rider/earnings")
-                  ? "bg-brand-canvas-soft font-medium text-brand-ink"
-                  : "text-brand-ink-muted hover:bg-brand-canvas-soft hover:text-brand-ink",
-              )}
-            >
-              <Wallet aria-hidden className="size-4" />
-              Earnings
-            </Link>
-          )}
           <Link
             href="/app/notifications"
             aria-current={path.startsWith("/app/notifications") ? "page" : undefined}

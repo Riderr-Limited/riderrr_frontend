@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { api, setSessionExpiredHandler } from "./api";
 import { clearSession, readSession, writeTokens, writeUser } from "./storage";
+import type { IndividualSignup } from "./rider-api";
 import type { AppUser } from "./types";
 
 export class OrganizationAccountError extends Error {
@@ -19,6 +20,7 @@ interface SessionState {
   setUser: (user: AppUser | null) => void;
   login: (emailOrPhone: string, password: string) => Promise<AppUser>;
   signup: (data: { name: string; email: string; phone: string; password: string }) => Promise<{ requiresVerification: boolean }>;
+  signupRider: (data: IndividualSignup) => Promise<void>;
   verifyEmail: (email: string, token: string) => Promise<void>;
   resendCode: (email: string) => Promise<void>;
   forgotPassword: (email: string) => Promise<void>;
@@ -77,6 +79,14 @@ export const useSession = create<SessionState>((set, get) => ({
     persistUser(user);
     set({ user });
     return { requiresVerification: Boolean(res.data.requiresVerification) };
+  },
+
+  signupRider: async (data) => {
+    const res = await api.post("/auth/signup-individual-driver", data);
+    const { accessToken, refreshToken, user } = res.data.data as { accessToken: string; refreshToken: string; user: AppUser };
+    writeTokens(accessToken, refreshToken);
+    persistUser(user);
+    set({ user });
   },
 
   verifyEmail: async (email, token) => {

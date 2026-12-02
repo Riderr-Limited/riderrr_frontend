@@ -1,29 +1,71 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { errorMessage } from "./api";
+import { io } from "socket.io-client";
+import { SOCKET_URL, errorMessage } from "./api";
 import { useInterval } from "./hooks";
 import type { Coords } from "./maps";
-import { rider } from "./services";
-import type { Delivery, DriverRequest } from "./types";
+import {
+  RIDE_ACTIVE,
+  apiCode,
+  apiErrorBody,
+  isWorkBlock,
+  riderApi,
+  type DeliveryOffer,
+  type KycStatus,
+  type Ride,
+  type WorkBlockCode,
+} from "./rider-api";
+import { getAccessToken } from "./storage";
+import type { Delivery } from "./types";
 
 const ONLINE_KEY = "riderr_app_rider_online";
-const LOCATION_PUSH_MS = 15000;
-const REQUEST_POLL_MS = 10000;
+/** DRIVER_API.md: send location every 1-2 minutes while online. */
+const LOCATION_PUSH_MS = 60000;
+/** Watch updates are throttled to this so a moving rider isn't sending every second. */
+const LOCATION_MIN_GAP_MS = 20000;
+/** Socket events bring offers instantly; polling is the fallback. */
+const OFFER_POLL_MS = 15000;
 const ACTIVE_POLL_MS = 30000;
 
+export type Offer = { kind: "delivery"; job: DeliveryOffer } | { kind: "ride"; job: Ride };
+
+export interface WorkBlock {
+  code: WorkBlockCode;
+  message: string;
+  owed?: number;
+  limit?: number;
+}
+
+export class WorkBlockError extends Error {
+  constructor(public block: WorkBlock) {
+    super(block.message);
+    this.name = "WorkBlockError";
+  }
+}
+
 interface RiderRuntime {
+  kyc: KycStatus | null;
+  kycLoaded: boolean;
+  refreshKyc: () => Promise<KycStatus | null>;
+  isIndividual: boolean;
+  canWork: boolean;
+  block: WorkBlock | null;
+  clearBlock: () => void;
   isOnline: boolean;
   toggling: boolean;
   setOnline: (next: boolean) => Promise<void>;
   location: Coords | null;
   locationError: string | null;
-  request: DriverRequest | null;
-  dismissRequest: (id: string) => void;
+  offer: Offer | null;
+  dismissOffer: (id: string) => void;
   activeDeliveries: Delivery[];
   allDeliveries: Delivery[];
   deliveriesLoaded: boolean;
+  activeRide: Ride | null;
   refreshDeliveries: () => Promise<void>;
+  refreshRide: () => Promise<void>;
+  refreshJobs: () => Promise<void>;
 }
 
 const Ctx = createContext<RiderRuntime | null>(null);
@@ -34,26 +76,59 @@ export function useRider() {
   return ctx;
 }
 
-const ACTIVE = ["created", "assigned", "picked_up", "rescue_requested"];
+export const DELIVERY_ACTIVE_FOR_RIDER = ["assigned", "picked_up", "rescue_requested"];
+
+/** Turn any 403 "can't work" response into a WorkBlock, or null. */
+export function toWorkBlock(error: unknown): WorkBlock | null {
+  const code = apiCode(error);
+  if (!isWorkBlock(code)) return null;
+  const body = apiErrorBody<{ commission?: { owed?: number; limit?: number }; owed?: number; limit?: number }>(error);
+  return {
+    code,
+    message: errorMessage(error),
+    owed: body?.commission?.owed ?? body?.owed,
+    limit: body?.commission?.limit ?? body?.limit,
+  };
+}
 
 export function RiderRuntimeProvider({ children }: { children: React.ReactNode }) {
+  const [kyc, setKyc] = useState<KycStatus | null>(null);
+  const [kycLoaded, setKycLoaded] = useState(false);
+  const [block, setBlock] = useState<WorkBlock | null>(null);
   const [isOnline, setIsOnline] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [location, setLocation] = useState<Coords | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
-  const [request, setRequest] = useState<DriverRequest | null>(null);
+  const [offer, setOffer] = useState<Offer | null>(null);
   const [allDeliveries, setAllDeliveries] = useState<Delivery[]>([]);
   const [deliveriesLoaded, setDeliveriesLoaded] = useState(false);
+  const [activeRide, setActiveRide] = useState<Ride | null>(null);
   const dismissed = useRef<Set<string>>(new Set());
   const lastPush = useRef(0);
   const latest = useRef<Coords | null>(null);
 
-  const activeDeliveries = allDeliveries.filter((d) => ACTIVE.includes(d.status));
-  const hasActive = activeDeliveries.length > 0;
+  const activeDeliveries = allDeliveries.filter((d) => DELIVERY_ACTIVE_FOR_RIDER.includes(d.status));
+  const busy = activeDeliveries.length > 0 || !!activeRide;
+  const isIndividual = kyc?.onboardingType === "individual";
+  const canWork = !!kyc?.canWork && !block;
+
+  /* ------------------------------ Loaders ----------------------------- */
+
+  const refreshKyc = useCallback(async () => {
+    try {
+      const status = await riderApi.kycStatus();
+      setKyc(status);
+      return status;
+    } catch {
+      return null;
+    } finally {
+      setKycLoaded(true);
+    }
+  }, []);
 
   const refreshDeliveries = useCallback(async () => {
     try {
-      setAllDeliveries(await rider.myDeliveries());
+      setAllDeliveries(await riderApi.myDeliveries());
     } catch {
       // keep last list
     } finally {
@@ -61,7 +136,21 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
     }
   }, []);
 
-  // Restore the rider's last online choice and re-announce it, as the mobile app does on launch.
+  const refreshRide = useCallback(async () => {
+    try {
+      const ride = await riderApi.activeRide();
+      setActiveRide(ride && RIDE_ACTIVE.includes(ride.status) ? ride : null);
+    } catch {
+      // keep last
+    }
+  }, []);
+
+  const refreshJobs = useCallback(async () => {
+    await Promise.all([refreshDeliveries(), refreshRide()]);
+  }, [refreshDeliveries, refreshRide]);
+
+  /* ------------------------------ Startup ----------------------------- */
+
   useEffect(() => {
     let stored = false;
     try {
@@ -69,46 +158,72 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
     } catch {
       stored = false;
     }
-    if (stored) {
-      setIsOnline(true);
-      rider.setOnline(true).catch(() => {});
-    }
-    refreshDeliveries();
-  }, [refreshDeliveries]);
+    refreshJobs();
+    refreshKyc().then((status) => {
+      // Re-announce the last online choice only when the rider is allowed to work.
+      if (!stored || !status?.canWork) return;
+      riderApi
+        .setOnline(true)
+        .then(() => setIsOnline(true))
+        .catch((e) => {
+          const b = toWorkBlock(e);
+          if (b) setBlock(b);
+          try {
+            window.localStorage.setItem(ONLINE_KEY, "0");
+          } catch {}
+        });
+    });
+  }, [refreshJobs, refreshKyc]);
 
-  useInterval(refreshDeliveries, ACTIVE_POLL_MS);
+  useInterval(refreshJobs, ACTIVE_POLL_MS);
+
+  /* --------------------------- Online / offline --------------------------- */
+
+  const rememberOnline = (v: boolean) => {
+    try {
+      window.localStorage.setItem(ONLINE_KEY, v ? "1" : "0");
+    } catch {}
+  };
 
   const setOnline = useCallback(async (next: boolean) => {
     setToggling(true);
     try {
-      await rider.setOnline(next);
+      await riderApi.setOnline(next);
+      if (next) await riderApi.setAvailable(true).catch(() => {});
       setIsOnline(next);
-      try {
-        window.localStorage.setItem(ONLINE_KEY, next ? "1" : "0");
-      } catch {}
-      if (!next) setRequest(null);
+      setBlock(null);
+      rememberOnline(next);
+      if (!next) setOffer(null);
       if (next && typeof Notification !== "undefined" && Notification.permission === "default") {
         Notification.requestPermission().catch(() => {});
       }
     } catch (e) {
+      const b = toWorkBlock(e);
+      if (b) {
+        setBlock(b);
+        setIsOnline(false);
+        rememberOnline(false);
+        throw new WorkBlockError(b);
+      }
       throw new Error(errorMessage(e, "We couldn't update your status. Please try again."));
     } finally {
       setToggling(false);
     }
   }, []);
 
-  // GPS while online: keep the latest fix and push it to the server every ~15s.
+  /* ------------------------------ Location ----------------------------- */
+
   useEffect(() => {
     if (!isOnline) return;
     if (!navigator.geolocation) {
-      setLocationError("This browser can't share your location, so you won't receive requests.");
+      setLocationError("This browser can't share your location, so you won't be offered jobs.");
       return;
     }
-    const push = (c: Coords) => {
+    const push = (c: Coords, force = false) => {
       const now = Date.now();
-      if (now - lastPush.current < LOCATION_PUSH_MS) return;
+      if (!force && now - lastPush.current < LOCATION_MIN_GAP_MS) return;
       lastPush.current = now;
-      rider.updateLocation(c).catch(() => {});
+      riderApi.sendLocation(c).catch(() => {});
     };
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
@@ -119,83 +234,132 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
           heading: pos.coords.heading,
           speed: pos.coords.speed,
         };
+        const first = !latest.current;
         latest.current = c;
         setLocation(c);
         setLocationError(null);
-        push(c);
+        push(c, first);
       },
       (err) => {
         setLocationError(
           err.code === err.PERMISSION_DENIED
-            ? "Location access is blocked. Allow it in your browser settings to receive requests."
-            : "We can't get a GPS fix right now. Requests resume once your location is found.",
+            ? "Location access is blocked. Allow it in your browser settings to be offered jobs."
+            : "We can't get a GPS fix right now. Offers resume once your location is found.",
         );
       },
       { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 },
     );
-    // watchPosition only fires on movement; re-send the last fix so the server sees we're alive.
+    // watchPosition only fires on movement; re-send the last fix so the server keeps counting active hours.
     const keepAlive = window.setInterval(() => {
-      if (latest.current) {
-        lastPush.current = 0;
-        push(latest.current);
-      }
-    }, LOCATION_PUSH_MS * 2);
+      if (latest.current) push(latest.current, true);
+    }, LOCATION_PUSH_MS);
     return () => {
       navigator.geolocation.clearWatch(watchId);
       window.clearInterval(keepAlive);
     };
   }, [isOnline]);
 
-  const pollRequests = useCallback(async () => {
+  /* ------------------------------- Offers ------------------------------ */
+
+  const shouldLookForOffers = isOnline && canWork && !busy;
+
+  const pollOffers = useCallback(async () => {
     const loc = latest.current;
     if (!loc) return;
-    try {
-      const res = await rider.requests(loc.lat, loc.lng);
-      const valid = (res.data ?? [])
-        .filter((r) => r && (r.status === "created" || r.status === "assigned"))
-        .filter((r) => r.pickup?.lat && r.dropoff?.lat && !dismissed.current.has(r._id))
-        .sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime());
-      const next = valid[0] ?? null;
-      setRequest((current) => {
-        if (next && current?._id !== next._id) notify(next);
-        return next ? (current?._id === next._id ? current : next) : null;
-      });
-    } catch {
-      // Network blips keep the current card on screen.
+    const [deliveriesRes, ridesRes] = await Promise.allSettled([riderApi.deliveryOffers(loc.lat, loc.lng), riderApi.rideOffers(loc.lat, loc.lng)]);
+
+    for (const res of [deliveriesRes, ridesRes]) {
+      if (res.status === "rejected") {
+        const b = toWorkBlock(res.reason);
+        if (b) {
+          setBlock(b);
+          setOffer(null);
+          return;
+        }
+      }
     }
+
+    const deliveries = deliveriesRes.status === "fulfilled" ? deliveriesRes.value?.deliveries ?? [] : [];
+    const rides = ridesRes.status === "fulfilled" ? ridesRes.value?.rides ?? [] : [];
+    const candidates: Offer[] = [
+      ...deliveries.filter((d) => d?._id && d.pickup?.lat && !dismissed.current.has(d._id)).map((job) => ({ kind: "delivery" as const, job })),
+      ...rides.filter((r) => r?._id && !dismissed.current.has(r._id)).map((job) => ({ kind: "ride" as const, job })),
+    ];
+    // Both lists come back nearest first; keep whichever is closer.
+    const distance = (o: Offer) => (o.kind === "delivery" ? o.job.distanceFromDriver ?? 99 : o.job.distanceToPickupKm ?? 99);
+    candidates.sort((a, b) => distance(a) - distance(b));
+
+    const failedBoth = deliveriesRes.status === "rejected" && ridesRes.status === "rejected";
+    if (failedBoth) return; // network blip: keep the current card
+
+    const next = candidates[0] ?? null;
+    setOffer((current) => {
+      // Keep showing the current offer while it's still open.
+      if (current && candidates.some((c) => c.job._id === current.job._id)) return current;
+      if (next) notify(next);
+      return next;
+    });
   }, []);
 
-  useInterval(pollRequests, isOnline && !hasActive ? REQUEST_POLL_MS : null);
+  useInterval(pollOffers, shouldLookForOffers ? OFFER_POLL_MS : null);
 
   useEffect(() => {
-    if (isOnline && !hasActive && location) pollRequests();
-    // Only on the first fix after going online.
+    if (shouldLookForOffers && location) pollOffers();
+    // Run once when we start looking (and on the first GPS fix), not on every location change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOnline, hasActive, !!location]);
+  }, [shouldLookForOffers, !!location]);
 
   useEffect(() => {
-    if (hasActive) setRequest(null);
-  }, [hasActive]);
+    if (!shouldLookForOffers) setOffer(null);
+  }, [shouldLookForOffers]);
 
-  const dismissRequest = useCallback((id: string) => {
+  // Live offers over Socket.IO: an event means "check now" (the server decides who sees what).
+  useEffect(() => {
+    if (!isOnline || !canWork) return;
+    const token = getAccessToken();
+    if (!token) return;
+    const socket = io(SOCKET_URL, { auth: { token }, transports: ["websocket"], reconnectionDelayMax: 15000 });
+    const check = () => {
+      pollOffers();
+    };
+    socket.on("delivery:new_request", check);
+    socket.on("ride:new_request", check);
+    return () => {
+      socket.disconnect();
+    };
+  }, [isOnline, canWork, pollOffers]);
+
+  const dismissOffer = useCallback((id: string) => {
     dismissed.current.add(id);
-    setRequest((r) => (r?._id === id ? null : r));
+    setOffer((o) => (o?.job._id === id ? null : o));
   }, []);
+
+  const clearBlock = useCallback(() => setBlock(null), []);
 
   return (
     <Ctx.Provider
       value={{
+        kyc,
+        kycLoaded,
+        refreshKyc,
+        isIndividual,
+        canWork,
+        block,
+        clearBlock,
         isOnline,
         toggling,
         setOnline,
         location,
         locationError,
-        request,
-        dismissRequest,
+        offer,
+        dismissOffer,
         activeDeliveries,
         allDeliveries,
         deliveriesLoaded,
+        activeRide,
         refreshDeliveries,
+        refreshRide,
+        refreshJobs,
       }}
     >
       {children}
@@ -203,14 +367,14 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
   );
 }
 
-function notify(req: DriverRequest) {
+function notify(offer: Offer) {
   if (typeof document === "undefined" || document.visibilityState === "visible") return;
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   try {
-    const n = new Notification("New delivery request", {
-      body: `${req.pickup?.address ?? "Pickup"} → ${req.dropoff?.address ?? "Drop-off"}`,
+    const n = new Notification(offer.kind === "ride" ? "New ride request" : "New delivery request", {
+      body: `${offer.job.pickup?.address ?? "Pickup"} → ${offer.job.dropoff?.address ?? "Drop-off"}`,
       icon: "/icons/icon-192.png",
-      tag: `request-${req._id}`,
+      tag: `offer-${offer.job._id}`,
     });
     n.onclick = () => {
       window.focus();
@@ -218,5 +382,19 @@ function notify(req: DriverRequest) {
     };
   } catch {
     // Some browsers only allow notifications from a service worker.
+  }
+}
+
+/** Where to send the rider for each "can't work" code. */
+export function blockRoute(code: WorkBlockCode): { href: string; label: string } | null {
+  switch (code) {
+    case "KYC_REQUIRED":
+      return { href: "/app/rider/onboarding", label: "Finish verification" };
+    case "BANK_ACCOUNT_REQUIRED":
+      return { href: "/app/rider/bank", label: "Add bank account" };
+    case "COMMISSION_LIMIT_REACHED":
+      return { href: "/app/rider/commission", label: "Pay commission" };
+    default:
+      return null;
   }
 }

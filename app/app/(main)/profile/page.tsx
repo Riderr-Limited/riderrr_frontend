@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bell, Bike, ChevronRight, KeyRound, LifeBuoy, LogOut, Trash2, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, Bell, Bike, CalendarClock, ChevronRight, FileText, Flame, Gift, KeyRound, Landmark, LifeBuoy, LogOut, Receipt, ShieldCheck, Trash2, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { Button, Modal, Notice, StatusBadge } from "@/components/app/ui";
 import { InstallButton } from "@/components/pwa/InstallButton";
 import { PasswordInput } from "@/components/app/auth/PasswordInput";
@@ -29,13 +29,23 @@ export default function ProfilePage() {
 
   const account: Row[] = [
     { href: "/app/profile/edit", label: "Edit profile", icon: UserRound },
-    ...(isRider
-      ? [
-          { href: "/app/rider/earnings", label: "Earnings", icon: Wallet },
-          { href: "/app/rider/vehicle", label: "Vehicle information", icon: Bike },
-        ]
-      : []),
     { href: "/app/notifications", label: "Notifications", icon: Bell },
+  ];
+  const riding: Row[] = [
+    { href: "/app/rider/onboarding", label: "Verification", icon: ShieldCheck },
+    { href: "/app/rider/vehicle", label: "Vehicle", icon: Bike },
+    { href: "/app/rider/documents", label: "Documents", icon: FileText },
+    { href: "/app/rider/bank", label: "Bank account", icon: Landmark },
+  ];
+  const money: Row[] = [
+    { href: "/app/rider/earnings", label: "Earnings", icon: Wallet },
+    { href: "/app/rider/commission", label: "Commission", icon: Receipt },
+    { href: "/app/rider/rewards", label: "Bonuses and referrals", icon: Gift },
+  ];
+  const work: Row[] = [
+    { href: "/app/rider/hotspots", label: "Hotspots", icon: Flame },
+    { href: "/app/rider/schedule", label: "Schedule, zones and breaks", icon: CalendarClock },
+    { href: "/app/rider/performance", label: "Performance and ratings", icon: BarChart3 },
   ];
   const settings: Row[] = [
     { href: "/app/profile/password", label: "Change password", icon: KeyRound },
@@ -84,6 +94,13 @@ export default function ProfilePage() {
       </div>
 
       <RowGroup title="Account" rows={account} />
+      {isRider && (
+        <>
+          <RowGroup title="Rider account" rows={riding} />
+          <RowGroup title="Money" rows={money} />
+          <RowGroup title="Work" rows={work} />
+        </>
+      )}
       <RowGroup title="Settings" rows={settings} />
 
       <section className="mb-8">

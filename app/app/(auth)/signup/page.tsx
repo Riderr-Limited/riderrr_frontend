@@ -131,9 +131,14 @@ export default function SignupPage() {
           Sign in
         </Link>
       </p>
-      <p className="mt-3 text-center text-xs text-brand-ink-faint">
-        Riders are added by their logistics company and sign in with the details they were given.
-      </p>
+      <div className="mt-6 rounded-lg border border-brand-hairline p-4 text-center text-sm">
+        <p className="font-medium">Want to earn as a rider?</p>
+        <p className="mt-0.5 text-[13px] text-brand-ink-muted">Sign up with your bike, car, van or truck and get paid straight to your bank.</p>
+        <Link href="/app/signup/rider" className="mt-2 inline-block font-medium text-brand-primary hover:underline">
+          Sign up as a rider
+        </Link>
+      </div>
+      <p className="mt-3 text-center text-xs text-brand-ink-faint">Riding for a logistics company? They add you, and you sign in with the details they give you.</p>
     </>
   );
 }

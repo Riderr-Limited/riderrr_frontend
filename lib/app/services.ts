@@ -5,8 +5,6 @@ import type {
   ChatMessage,
   Company,
   Delivery,
-  DriverRequest,
-  EarningsData,
   Errand,
   FareQuote,
   PodOrder,
@@ -177,24 +175,4 @@ export const account = {
     (await api.post("/auth/change-password", { currentPassword, newPassword })).data,
 };
 
-/* ------------------------------- Rider ------------------------------ */
-
-export const rider = {
-  myDeliveries: async () =>
-    (await api.get<Envelope<Delivery[]>>("/deliveries/driver/my-deliveries")).data.data ?? [],
-  requests: async (lat: number, lng: number) =>
-    (await api.get("/driver/requests", { params: { lat, lng } })).data as { count?: number; data?: DriverRequest[] },
-  accept: async (id: string) => (await api.post(`/deliveries/${id}/accept`)).data,
-  reject: async (id: string) => (await api.post(`/deliveries/${id}/reject`, {})).data,
-  start: async (id: string) => (await api.post(`/driver/deliveries/start/${id}`)).data,
-  complete: async (id: string) => (await api.post(`/driver/deliveries/complete/${id}`)).data,
-  setOnline: async (isOnline: boolean) => {
-    await api.post("/driver/online-status", { isOnline });
-    if (isOnline) await api.post("/driver/availability", { isAvailable: true });
-  },
-  updateLocation: async (coords: { lat: number; lng: number; accuracy?: number | null; heading?: number | null; speed?: number | null }) =>
-    api.post("/driver/location", coords),
-  earnings: async () => (await api.get<Envelope<EarningsData>>("/driver/earnings")).data.data,
-  requestRescue: async (id: string, body: { reason: string; details?: string; currentLat?: number; currentLng?: number }) =>
-    (await api.post<Envelope<unknown>>(`/rescue/deliveries/${id}/request-help`, body)).data,
-};
+// Rider endpoints live in ./rider-api.ts.

@@ -3,16 +3,16 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, LifeBuoy, MessageSquare, Navigation, Phone } from "lucide-react";
+import { ArrowLeft, CheckCircle2, LifeBuoy, MessageSquare, Navigation, Phone, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { RouteMap } from "@/components/app/RouteMap";
-import { Button, KeyValue, Modal, Notice, PageLoader, StatusBadge } from "@/components/app/ui";
+import { Button, KeyValue, Modal, Notice, PageLoader, ReasonModal, StatusBadge } from "@/components/app/ui";
 import { errorMessage } from "@/lib/app/api";
 import { formatDateTime, humanize, naira, riderDeliveryStatus, shortRef } from "@/lib/app/format";
 import { directionsUrl } from "@/lib/app/maps";
 import { useRider } from "@/lib/app/rider-runtime";
-import { rider } from "@/lib/app/services";
+import { apiCode, riderApi } from "@/lib/app/rider-api";
 
 export default function RiderDeliveryPage() {
   const { id } = useParams<{ id: string }>();
@@ -27,6 +27,7 @@ export default function RiderDeliveryPage() {
   const [rescueBusy, setRescueBusy] = useState(false);
   const [rescueError, setRescueError] = useState<string | null>(null);
   const [rescueSent, setRescueSent] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
 
   // Keep this delivery fresh while the page is open.
   useEffect(() => {
@@ -62,11 +63,15 @@ export default function RiderDeliveryPage() {
     setActing(true);
     try {
       if (toPickup) {
-        await rider.start(delivery._id);
+        await riderApi.pickedUp(delivery._id);
         toast.success("Marked as picked up. Head to the drop-off.");
       } else if (inTransit) {
-        await rider.complete(delivery._id);
-        toast.success("Delivery completed. The customer will confirm receipt.");
+        await riderApi.delivered(delivery._id);
+        toast.success(
+          delivery.payment?.method === "cash"
+            ? "Delivery completed. Riderr's commission on this cash job is added to what you owe."
+            : "Delivery completed. You're paid once the customer confirms receipt.",
+        );
       }
       setConfirmStep(null);
       await refreshDeliveries();
@@ -82,7 +87,7 @@ export default function RiderDeliveryPage() {
     setRescueBusy(true);
     setRescueError(null);
     try {
-      const res = await rider.requestRescue(delivery._id, {
+      const res = await riderApi.requestHelp(delivery._id, {
         reason: rescueReason.trim(),
         details: rescueDetails.trim() || undefined,
         currentLat: location?.lat,
@@ -91,7 +96,7 @@ export default function RiderDeliveryPage() {
       if (!res.success) throw new Error(res.message);
       setRescueSent(true);
       setRescueOpen(false);
-      toast.success("Help requested. Your company has been notified.");
+      toast.success("Help requested. We're sending another rider to take over.");
       refreshDeliveries();
     } catch (e) {
       setRescueError(errorMessage(e, "We couldn't send your request."));
@@ -156,7 +161,7 @@ export default function RiderDeliveryPage() {
             </Notice>
           )}
 
-          {status === "rescue_requested" && <Notice tone="warning">Help requested. Your company is arranging support.</Notice>}
+          {status === "rescue_requested" && <Notice tone="warning">Help requested. Another rider is being sent to take over this delivery.</Notice>}
 
           <div className="rounded-lg border border-brand-hairline p-4">
             <RouteStops pickup={delivery.pickup?.address} dropoff={delivery.dropoff?.address} />
@@ -189,7 +194,14 @@ export default function RiderDeliveryPage() {
             </div>
           </div>
 
-          {(toPickup || inTransit) && (
+          {toPickup && (
+            <Button variant="danger-outline" block onClick={() => setCancelOpen(true)}>
+              <XCircle aria-hidden className="size-4" />
+              Can&apos;t do this job
+            </Button>
+          )}
+
+          {inTransit && (
             <Button
               variant="secondary"
               block
@@ -236,11 +248,36 @@ export default function RiderDeliveryPage() {
         )}
       </Modal>
 
+      <ReasonModal
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        title="Cancel this delivery?"
+        description="It goes to another rider. Cancelling lowers your reliability, so you'll be offered jobs later."
+        placeholder="e.g. Bike broke down"
+        required
+        confirmLabel="Cancel delivery"
+        cancelLabel="Keep the job"
+        onConfirm={async (reason) => {
+          try {
+            const res = await riderApi.cancelDelivery(delivery._id, reason);
+            toast.success(res.data?.redispatched === false ? "Delivery cancelled." : "Cancelled. The delivery has gone to another rider.");
+            setCancelOpen(false);
+            await refreshDeliveries();
+            router.replace("/app/rider");
+          } catch (e) {
+            if (apiCode(e) === "ITEM_PICKED_UP") {
+              throw new Error("You've already picked this up, so it can't be cancelled. Finish it, or use Need help if something's wrong.");
+            }
+            throw new Error(errorMessage(e, "We couldn't cancel this delivery."));
+          }
+        }}
+      />
+
       <Modal
         open={rescueOpen}
         onClose={() => !rescueBusy && setRescueOpen(false)}
         title="Request help"
-        description="We'll notify your company straight away."
+        description="For a breakdown or accident after pickup. Another rider will be sent to take over."
         size="sm"
         footer={
           <>

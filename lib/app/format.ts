@@ -116,6 +116,22 @@ export function riderDeliveryStatus(status: string): StatusMeta {
   }
 }
 
+const RIDE_STATUS: Record<string, StatusMeta> = {
+  assigned: { label: "Head to pickup", tone: "info" },
+  accepted: { label: "Head to pickup", tone: "info" },
+  arrived: { label: "At pickup", tone: "warning" },
+  started: { label: "Trip in progress", tone: "warning" },
+  picked_up: { label: "Trip in progress", tone: "warning" },
+  ongoing: { label: "Trip in progress", tone: "warning" },
+  completed: { label: "Completed", tone: "success" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+};
+
+/** Rider-facing wording for ride statuses. */
+export function rideStatus(status: string): StatusMeta {
+  return RIDE_STATUS[status] ?? { label: humanize(status), tone: "neutral" };
+}
+
 const ERRAND_STATUS: Record<string, StatusMeta> = {
   REQUESTED: { label: "Waiting for assignment", tone: "neutral" },
   SEARCHING_RIDER: { label: "Finding a rider", tone: "warning" },

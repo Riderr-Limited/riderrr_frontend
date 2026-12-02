@@ -134,6 +134,12 @@ export function Modal({
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  // Callers usually pass an inline onClose; keep it in a ref so a re-render (every keystroke)
+  // doesn't re-run the open effect, which would steal focus back to the first field.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -147,7 +153,7 @@ export function Modal({
       (target ?? panelRef.current)?.focus();
     }, 20);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && dismissible) onClose();
+      if (e.key === "Escape" && dismissible) onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => {
@@ -156,7 +162,7 @@ export function Modal({
       document.body.style.overflow = overflow;
       previous?.focus?.();
     };
-  }, [open, dismissible, onClose]);
+  }, [open, dismissible]);
 
   if (!open || typeof document === "undefined") return null;
 

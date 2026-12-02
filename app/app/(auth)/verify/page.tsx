@@ -39,7 +39,7 @@ export default function VerifyPage() {
     setError(null);
     try {
       await verifyEmail(email, code);
-      router.replace("/app");
+      router.replace(useSession.getState().user?.role === "driver" ? "/app/rider" : "/app");
     } catch (err) {
       setError(errorMessage(err, "That code isn't right. Check it and try again."));
       setBusy(false);
@@ -99,7 +99,7 @@ export default function VerifyPage() {
           {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
         </button>
         {user && (
-          <Link href="/app" className="text-brand-ink-muted hover:text-brand-ink">
+          <Link href={user.role === "driver" ? "/app/rider" : "/app"} className="text-brand-ink-muted hover:text-brand-ink">
             Do this later
           </Link>
         )}

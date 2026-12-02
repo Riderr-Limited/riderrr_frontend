@@ -197,19 +197,3 @@ export interface AppNotification {
   createdAt: string;
   data?: Record<string, unknown>;
 }
-
-export interface DriverRequest extends Delivery {
-  estimatedDistanceKm?: number;
-  estimatedDurationMin?: number;
-}
-
-export interface EarningsData {
-  summary: {
-    totalEarnings: number;
-    totalDeliveries: number;
-    totalTips?: number;
-    averageRating?: number;
-  };
-  dailyEarnings: { _id: string; earnings: number; deliveries?: number; count?: number }[];
-  currency?: string;
-}

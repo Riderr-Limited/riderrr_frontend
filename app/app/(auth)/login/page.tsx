@@ -105,6 +105,10 @@ export default function LoginPage() {
         <Link href="/app/signup" className="font-medium text-brand-primary hover:underline">
           Create an account
         </Link>
+        {" · "}
+        <Link href="/app/signup/rider" className="font-medium text-brand-primary hover:underline">
+          Ride with Riderr
+        </Link>
       </p>
       <p className="mt-3 text-center text-xs text-brand-ink-faint">
         Running a logistics company?{" "}
