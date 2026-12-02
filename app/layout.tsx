@@ -71,11 +71,14 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
-        <script
-          async
-          defer
-          src={`https://maps.googleapis.com/maps/api/js?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}&libraries=places`}
-        ></script>
+        {/* Only load Google Maps with a key; without one Google draws an error box over every map. */}
+        {process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY && (
+          <script
+            async
+            defer
+            src={`https://maps.googleapis.com/maps/api/js?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}&libraries=places`}
+          ></script>
+        )}
       </head>
       <body
         className={`${inter.variable} font-sans antialiased`}

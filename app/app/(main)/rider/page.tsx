@@ -45,7 +45,15 @@ export default function RiderHome() {
     try {
       await setOnline(!isOnline);
       setConfirmOffline(false);
-      toast.success(isOnline ? "You're offline." : "You're online. Job offers will pop up here.");
+      toast.success(
+        isOnline
+          ? busy
+            ? "You're offline. Your location is still shared until this job is done."
+            : "You're offline."
+          : busy
+            ? "You're online. New offers start once you finish this job."
+            : "You're online. Job offers will pop up here.",
+      );
     } catch (e) {
       if (e instanceof WorkBlockError) {
         const route = blockRoute(e.block.code);
@@ -94,7 +102,7 @@ export default function RiderHome() {
                   ? "Finish the steps above to go online."
                   : busy
                     ? isOnline
-                      ? "No new offers until you finish this job. Stay online so the customer can track you."
+                      ? "You're tracked, but you won't get or accept new jobs until you finish this one."
                       : "Your location is still shared for this job. Go online to get offers when it's done."
                     : isOnline
                       ? "Keep this tab open — offers pop up here."
@@ -107,8 +115,7 @@ export default function RiderHome() {
             role="switch"
             aria-checked={isOnline}
             aria-label={isOnline ? "Go offline" : "Go online"}
-            title={isOnline && busy ? "Finish your current job before going offline" : undefined}
-            disabled={toggling || (!!notReady && !isOnline) || (isOnline && busy)}
+            disabled={toggling || (!!notReady && !isOnline)}
             onClick={() => (isOnline ? setConfirmOffline(true) : toggle())}
             className={cn(
               "relative h-7 w-12 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary disabled:opacity-60",
@@ -119,9 +126,9 @@ export default function RiderHome() {
           </button>
         </div>
 
-        {confirmOffline && !busy && (
+        {confirmOffline && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md bg-brand-canvas-soft px-3 py-2.5 text-sm">
-            <span>Stop getting job offers?</span>
+            <span>{busy ? "Go offline? Your location is still shared until this job is done." : "Stop getting job offers?"}</span>
             <span className="flex gap-2">
               <button type="button" className="dash-btn dash-btn-secondary dash-btn-sm" onClick={() => setConfirmOffline(false)}>
                 Stay online

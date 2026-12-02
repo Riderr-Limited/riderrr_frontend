@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MapPinOff } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { loadGoogleMaps } from "@/lib/app/maps";
+import { loadGoogleMaps, mapsAuthFailed, onMapsAuthFailure } from "@/lib/app/maps";
 import type { DemandLevel, HotspotZone, PreferredZone } from "@/lib/app/rider-api";
 
 /** One ramp from calm to busy, readable on the light map style. */
@@ -49,6 +49,12 @@ export function HotspotMap({
   const shapes = useRef<any[]>([]);
   const me = useRef<any>(null);
   const [state, setState] = useState<"loading" | "ready" | "unavailable">("loading");
+
+  // A rejected key makes Google paint its own error box; show ours instead.
+  useEffect(() => {
+    if (mapsAuthFailed()) setState("unavailable");
+    return onMapsAuthFailure(() => setState("unavailable"));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -151,7 +157,7 @@ export function HotspotMap({
       <div ref={el} className="absolute inset-0" role="region" aria-label="Demand map" />
       {state === "loading" && <div className="dash-skeleton absolute inset-0 rounded-none" />}
       {state === "unavailable" && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-brand-ink-muted">
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-brand-canvas-soft px-4 text-center text-sm text-brand-ink-muted">
           <MapPinOff aria-hidden className="size-5" />
           Map unavailable — the list below still works.
         </div>

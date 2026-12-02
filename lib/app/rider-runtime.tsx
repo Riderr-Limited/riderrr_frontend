@@ -31,6 +31,8 @@ const LOCATION_MIN_GAP_MS = 20000;
 /** Socket events bring offers instantly; polling is the fallback. */
 const OFFER_POLL_MS = 15000;
 const ACTIVE_POLL_MS = 30000;
+/** How often to re-read online status from the server. */
+const ONLINE_SYNC_MS = 60000;
 
 export type Offer = { kind: "delivery"; job: DeliveryOffer } | { kind: "ride"; job: Ride };
 
@@ -98,6 +100,12 @@ export function toWorkBlock(error: unknown): WorkBlock | null {
     owed: body?.commission?.owed ?? body?.owed,
     limit: body?.commission?.limit ?? body?.limit,
   };
+}
+
+function rememberOnline(v: boolean) {
+  try {
+    window.localStorage.setItem(ONLINE_KEY, v ? "1" : "0");
+  } catch {}
 }
 
 export function RiderRuntimeProvider({ children }: { children: React.ReactNode }) {
@@ -199,6 +207,26 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
 
   /* ------------------------------ Startup ----------------------------- */
 
+  const togglingRef = useRef(false);
+
+  /**
+   * The server is the source of truth for online status (another device, auto-offline at shift end,
+   * or the commission limit can change it). Returns the server's value, or null if unknown.
+   */
+  const syncOnline = useCallback(async (): Promise<boolean | null> => {
+    try {
+      const sched = await riderApi.schedule();
+      const serverOnline = !!sched?.status?.isOnline;
+      if (!togglingRef.current) {
+        setIsOnline(serverOnline);
+        rememberOnline(serverOnline);
+      }
+      return serverOnline;
+    } catch {
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
     let stored = false;
     try {
@@ -207,37 +235,38 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
       stored = false;
     }
     refreshJobs();
-    refreshKyc().then((status) => {
-      // Re-announce the last online choice only when the rider is allowed to work.
+    Promise.all([refreshKyc(), syncOnline()]).then(([status, serverOnline]) => {
+      if (serverOnline === true) return; // already online on the server: just reflect it
+      if (serverOnline === null && stored) setIsOnline(true); // couldn't ask; trust this device
+      // Re-announce this device's last choice only when the rider is allowed to work.
       if (!stored || !status?.canWork) return;
       riderApi
         .setOnline(true)
         .then((res) => {
           setIsOnline(true);
+          rememberOnline(true);
           if (res.data?.activeJob) setServerJob(res.data.activeJob);
         })
         .catch((e) => {
           const b = toWorkBlock(e);
           if (b) setBlock(b);
-          try {
-            window.localStorage.setItem(ONLINE_KEY, "0");
-          } catch {}
+          setIsOnline(false);
+          rememberOnline(false);
         });
     });
-  }, [refreshJobs, refreshKyc]);
+  }, [refreshJobs, refreshKyc, syncOnline]);
+
+  useInterval(() => {
+    if (document.visibilityState === "visible") syncOnline();
+  }, ONLINE_SYNC_MS);
 
   useInterval(refreshJobs, ACTIVE_POLL_MS);
 
   /* --------------------------- Online / offline --------------------------- */
 
-  const rememberOnline = (v: boolean) => {
-    try {
-      window.localStorage.setItem(ONLINE_KEY, v ? "1" : "0");
-    } catch {}
-  };
-
   const setOnline = useCallback(async (next: boolean) => {
     setToggling(true);
+    togglingRef.current = true;
     try {
       const res = await riderApi.setOnline(next);
       const job = next ? res.data?.activeJob ?? null : null;
@@ -266,6 +295,7 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
       }
       throw new Error(errorMessage(e, "We couldn't update your status. Please try again."));
     } finally {
+      togglingRef.current = false;
       setToggling(false);
     }
   }, []);

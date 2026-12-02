@@ -7,12 +7,39 @@
 type Google = any;
 
 let loader: Promise<Google | null> | null = null;
+let authFailed = false;
+const authListeners = new Set<() => void>();
+
+/** True once Google has rejected the API key (wrong key, API not enabled, or domain not allowed). */
+export function mapsAuthFailed() {
+  return authFailed;
+}
+
+/** Called when Google rejects the key, so maps can swap Google's error box for our own message. */
+export function onMapsAuthFailure(fn: () => void): () => void {
+  authListeners.add(fn);
+  return () => authListeners.delete(fn);
+}
+
+if (typeof window !== "undefined") {
+  // Google calls this global when the key is invalid or not allowed for this site.
+  (window as any).gm_authFailure = () => {
+    authFailed = true;
+    console.warn("Google Maps rejected the API key. Check NEXT_PUBLIC_GOOGLE_MAPS_API_KEY, that the Maps JavaScript and Places APIs are enabled, and that this domain is allowed.");
+    authListeners.forEach((fn) => fn());
+  };
+}
 
 export function loadGoogleMaps(): Promise<Google | null> {
   if (typeof window === "undefined") return Promise.resolve(null);
   const w = window as any;
+  if (authFailed) return Promise.resolve(null);
   if (w.google?.maps?.places && w.google?.maps?.Map) return Promise.resolve(w.google);
   if (loader) return loader;
+  // No key and no script on the page: don't wait 15 s for something that will never load.
+  if (!process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY && !document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]')) {
+    return Promise.resolve(null);
+  }
 
   loader = new Promise((resolve) => {
     const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
