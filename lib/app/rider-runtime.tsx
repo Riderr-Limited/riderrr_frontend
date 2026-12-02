@@ -123,6 +123,8 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
   const [otherJob, setOtherJob] = useState<ActiveJob | null>(null);
   // What the server last said the rider is busy with; covers the gap until the job lists catch up.
   const [serverJob, setServerJob] = useState<ActiveJob | null>(null);
+  // Until the job lists have loaded once we don't know if the rider is busy, so don't ask for offers yet.
+  const [jobsLoaded, setJobsLoaded] = useState(false);
   const dismissed = useRef<Set<string>>(new Set());
   const lastPush = useRef(0);
   const latest = useRef<Coords | null>(null);
@@ -194,6 +196,7 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
     const [, , others] = await Promise.all([refreshDeliveries(), refreshRide(), refreshOtherJobs()]);
     // The lists are now authoritative; drop the server's hint once they've loaded.
     if (others) setServerJob(null);
+    setJobsLoaded(true);
   }, [refreshDeliveries, refreshRide, refreshOtherJobs]);
 
   const noteActiveJob = useCallback(
@@ -352,7 +355,7 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
 
   /* ------------------------------- Offers ------------------------------ */
 
-  const shouldLookForOffers = isOnline && canWork && !busy;
+  const shouldLookForOffers = isOnline && canWork && jobsLoaded && !busy;
 
   const pollOffers = useCallback(async () => {
     const loc = latest.current;
