@@ -62,6 +62,13 @@ export interface Delivery {
   estimatedDistanceKm?: number;
   estimatedDurationMin?: number;
   estimatedTime?: number;
+  referenceId?: string;
+  /** Present when the delivery uses pickup/drop-off codes (the codes themselves are never sent to riders). */
+  handover?: { pickup?: { attempts?: number; verifiedAt?: string | null; lockedAt?: string | null }; dropoff?: { attempts?: number; verifiedAt?: string | null; lockedAt?: string | null } } | null;
+  /** Unpaid deliveries are cancelled at this time (15 minutes after booking). */
+  paymentExpiresAt?: string;
+  /** Scheduled delivery: held until releaseAt (30 min before scheduledFor). */
+  schedule?: { scheduledFor?: string; releaseAt?: string; hold?: boolean; claimedBy?: unknown } | null;
   driverDetails?: {
     name?: string;
     phone?: string;

@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { errorMessage } from "@/lib/app/api";
 import { errandStatus, formatDateTime, humanize, naira } from "@/lib/app/format";
-import { errands } from "@/lib/app/services";
+import { errands, type ErrandPayment } from "@/lib/app/services";
 import { activeJobFromError, activeJobHref } from "@/lib/app/rider-api";
 import type { Errand } from "@/lib/app/types";
 import { Button, KeyValue, Modal, Notice, StatusBadge } from "../ui";
@@ -40,6 +40,25 @@ export function RiderErrandList({ items, onChanged }: { items: Errand[]; onChang
         errorMessage(e, "We couldn't update this errand."),
         busyWith ? { action: { label: "Open job", onClick: () => router.push(activeJobHref(busyWith)) } } : undefined,
       );
+    } finally {
+      setActingId(null);
+    }
+  };
+
+  /** Starting releases the item money to the rider; tell them what happened. */
+  const startErrand = async (e: Errand) => {
+    setActingId(e._id);
+    try {
+      const res = await errands.start(e._id);
+      if (!res.success) throw new Error(res.message);
+      const im = res.itemMoney;
+      if (im?.status === "sent") toast.success("Errand started.", { description: `${naira(im.amount)} item money sent to you.` });
+      else if (im?.status === "failed") toast.error("Errand started, but the item money couldn't be sent.", { description: "Retry it from the errand's Money section." });
+      else if (im?.status === "processing") toast.success("Errand started.", { description: "Your item money is on its way." });
+      else toast.success("Errand started.");
+      onChanged();
+    } catch (err) {
+      toast.error(errorMessage(err, "We couldn't start this errand."));
     } finally {
       setActingId(null);
     }
@@ -134,10 +153,16 @@ export function RiderErrandList({ items, onChanged }: { items: Errand[]; onChang
                   <Detail label="Reference">{e.referenceId}</Detail>
                 </DetailGrid>
               </div>
+              {e.paymentStatus === "PAID" && <RiderErrandMoney errandId={e._id} started={working} refreshKey={e.status} />}
 
               {e.status === "AWAITING_CONFIRMATION" && (
                 <Notice tone="info" className="mt-4">
-                  Waiting for the customer to confirm.{e.balanceReturned ? ` Return ${naira(e.balanceReturned)} to them.` : ""}
+                  Waiting for the customer to confirm.
+                  {e.paymentStatus === "PAID"
+                    ? " You're paid your fee then. Any item money you didn't spend comes off it and is refunded to the customer."
+                    : e.balanceReturned
+                      ? ` Return ${naira(e.balanceReturned)} to them.`
+                      : ""}
                 </Notice>
               )}
 
@@ -148,7 +173,7 @@ export function RiderErrandList({ items, onChanged }: { items: Errand[]; onChang
                   </Button>
                 )}
                 {e.status === "ACCEPTED" && (
-                  <Button size="sm" loading={busy} onClick={() => act(e._id, () => errands.start(e._id), "Errand started.")}>
+                  <Button size="sm" loading={busy} onClick={() => startErrand(e)}>
                     Start errand
                   </Button>
                 )}
@@ -226,7 +251,7 @@ export function RiderErrandList({ items, onChanged }: { items: Errand[]; onChang
               label="Amount spent"
               value={spent}
               onChange={setSpent}
-              hint={expense?.spendingLimit ? `Spending limit: ${naira(expense.spendingLimit)}` : undefined}
+              hint={expense?.spendingLimit ? `You can spend up to ${naira(expense.spendingLimit)} (the item money).` : undefined}
             />
             <div>
               <label htmlFor="expense-note" className="dash-label">
@@ -267,5 +292,68 @@ export function RiderErrandList({ items, onChanged }: { items: Errand[]; onChang
         )}
       </Modal>
     </>
+  );
+}
+
+const ITEM_MONEY_STATUS: Record<string, string> = {
+  not_sent: "Sent when you start",
+  not_needed: "Not needed",
+  processing: "On its way to you",
+  sent: "Sent to you",
+  failed: "Couldn't be sent",
+};
+
+/** Item money and fee for an errand (GET /errands/:id/payment), with a retry if the item money failed. */
+function RiderErrandMoney({ errandId, started, refreshKey }: { errandId: string; started: boolean; refreshKey: string }) {
+  const [money, setMoney] = useState<ErrandPayment | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    errands
+      .payment(errandId)
+      .then((m) => !cancelled && setMoney(m))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [errandId, refreshKey, tick]);
+
+  if (!money) return null;
+
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      const res = await errands.retryItemMoney(errandId);
+      if (res.data?.status === "sent") toast.success(`${naira(res.data.amount)} item money sent to you.`);
+      else if (res.data?.status === "failed") toast.error(res.data.error || "It still couldn't be sent. Try again shortly or contact support.");
+      else toast.success("Item money is on its way.");
+      setTick((t) => t + 1);
+    } catch (e) {
+      toast.error(errorMessage(e, "We couldn't send the item money."));
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 rounded-md border border-brand-hairline bg-white px-3 py-2">
+      <p className="dash-eyebrow mb-1">Money</p>
+      <DetailGrid>
+        {money.itemMoney > 0 && (
+          <Detail label="Item money">
+            {naira(money.itemMoney)} · {ITEM_MONEY_STATUS[money.itemMoneyStatus ?? "not_sent"] ?? humanize(money.itemMoneyStatus)}
+          </Detail>
+        )}
+        <Detail label="Errand fee">{naira(money.deliveryFee)}</Detail>
+        {money.payoutStatus && <Detail label="Fee payout">{humanize(money.payoutStatus)}</Detail>}
+      </DetailGrid>
+      {started && money.itemMoneyStatus === "failed" && (
+        <Button size="sm" className="mt-2" onClick={retry} loading={retrying}>
+          Retry item money
+        </Button>
+      )}
+    </div>
   );
 }

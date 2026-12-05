@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/app/api";
 import { ERRAND_TYPES, naira } from "@/lib/app/format";
-import { errands } from "@/lib/app/services";
+import { errands, type ErrandQuote } from "@/lib/app/services";
+import { startCheckout } from "@/lib/app/checkout";
 import type { Company, Place } from "@/lib/app/types";
 import { Button, KeyValue, Notice, Stepper } from "../ui";
 import { PlaceInput } from "../PlaceInput";
@@ -14,7 +14,6 @@ import { CompanyField } from "./CompanyPicker";
 
 const STEPS = ["Task", "Locations", "Review"];
 type ErrandType = (typeof ERRAND_TYPES)[number]["key"];
-type PayMethod = "CASH" | "CARD" | "WALLET";
 
 export function ErrandFlow() {
   const router = useRouter();
@@ -26,8 +25,8 @@ export function ErrandFlow() {
   const [pickup, setPickup] = useState<Place | null>(null);
   const [destination, setDestination] = useState<Place | null>(null);
   const [limit, setLimit] = useState("");
-  const [advance, setAdvance] = useState("");
-  const [method, setMethod] = useState<PayMethod>("CASH");
+  const [created, setCreated] = useState<{ errandId: string; quote: ErrandQuote | null } | null>(null);
+  const [paying, setPaying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,8 +37,7 @@ export function ErrandFlow() {
     }
     if (step === 1) {
       if (!pickup) return "Choose where the rider should go.";
-      if (type === "PURCHASE" && !(Number(limit) > 0)) return "Set a spending limit for purchases.";
-      if (advance && !(Number(advance) >= 0)) return "Enter a valid cash advance.";
+      if (type === "PURCHASE" && !(Number(limit) > 0)) return "Set how much money the rider can spend on the items.";
     }
     return null;
   };
@@ -63,24 +61,69 @@ export function ErrandFlow() {
         pickupAddress: pickup.address,
         pickupLat: pickup.lat,
         pickupLng: pickup.lng,
-        paymentMethod: method,
       };
       if (destination) {
         body.destinationAddress = destination.address;
         body.destinationLat = destination.lat;
         body.destinationLng = destination.lng;
       }
-      if (limit) body.spendingLimit = Number(limit);
-      if (advance) body.customerAdvance = Number(advance);
+      if (type === "PURCHASE" && limit) body.spendingLimit = Number(limit);
       const res = await errands.create(body);
       if (res.success === false) throw new Error(res.message);
-      toast.success("Errand submitted", { description: "A rider will be assigned shortly." });
-      router.push("/app/deliveries?tab=errands");
+      if (!res.data?._id) throw new Error("We couldn't create your errand.");
+      // The server prices it; show the total, then pay on the checkout page.
+      setCreated({ errandId: res.data._id, quote: res.payment ?? null });
     } catch (e) {
       setError(errorMessage(e, "We couldn't submit your errand."));
+    } finally {
       setBusy(false);
     }
   };
+
+  const pay = async () => {
+    if (!created) return;
+    setPaying(true);
+    setError(null);
+    try {
+      await startCheckout({ errandId: created.errandId });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "We couldn't open the payment page.");
+      setPaying(false);
+    }
+  };
+
+  if (created) {
+    const q = created.quote;
+    return (
+      <div className="max-w-xl">
+        <h2 className="text-lg font-semibold">Pay for your errand</h2>
+        <p className="mt-1 mb-5 text-sm text-brand-ink-muted">A rider is assigned once it&apos;s paid. Pay by card, bank transfer, OPay or USSD.</p>
+        {q && (
+          <div className="divide-y divide-brand-hairline rounded-lg border border-brand-hairline px-4">
+            {q.itemMoney > 0 && <KeyValue label="Item money">{naira(q.itemMoney)}</KeyValue>}
+            <KeyValue label="Errand fee">{naira(q.deliveryFee)}</KeyValue>
+            <KeyValue label="Total" strong>
+              {naira(q.total)}
+            </KeyValue>
+          </div>
+        )}
+        {q && q.itemMoney > 0 && (
+          <p className="mt-2 text-xs text-brand-ink-faint">The rider gets the item money when they start. Anything they don&apos;t spend is refunded to you.</p>
+        )}
+        {error && (
+          <Notice tone="danger" className="mt-4">
+            {error}
+          </Notice>
+        )}
+        <Button size="lg" block className="mt-5" onClick={pay} loading={paying}>
+          Pay {q ? naira(q.total) : "now"}
+        </Button>
+        <button type="button" className="mt-3 w-full text-center text-sm text-brand-ink-muted hover:text-brand-ink" onClick={() => router.push("/app/deliveries?tab=errands")}>
+          I&apos;ll pay later
+        </button>
+      </div>
+    );
+  }
 
   const typeLabel = ERRAND_TYPES.find((t) => t.key === type)?.label ?? type;
 
@@ -147,25 +190,14 @@ export function ErrandFlow() {
             bias={pickup}
           />
           {type === "PURCHASE" && (
-            <MoneyField id="limit" label="Spending limit" hint="The most the rider may spend on your behalf." value={limit} onChange={setLimit} />
+            <MoneyField
+              id="limit"
+              label="Item money"
+              hint="The most the rider may spend on the items. You pay it now; anything unspent is refunded."
+              value={limit}
+              onChange={setLimit}
+            />
           )}
-          <MoneyField id="advance" label="Cash advance to rider" optional hint="Money you'll hand the rider upfront." value={advance} onChange={setAdvance} />
-          <fieldset>
-            <legend className="dash-label">Payment method</legend>
-            <div className="dash-tabs">
-              {(["CASH", "CARD", "WALLET"] as PayMethod[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={method === m}
-                  onClick={() => setMethod(m)}
-                  className={cn("dash-tab", method === m && "border-brand-hairline bg-white text-brand-ink")}
-                >
-                  {m.charAt(0) + m.slice(1).toLowerCase()}
-                </button>
-              ))}
-            </div>
-          </fieldset>
         </div>
       )}
 
@@ -178,11 +210,9 @@ export function ErrandFlow() {
             {instructions && <KeyValue label="Notes">{instructions}</KeyValue>}
             <KeyValue label="Rider goes to">{pickup?.address}</KeyValue>
             {destination && <KeyValue label="Deliver to">{destination.address}</KeyValue>}
-            {limit && <KeyValue label="Spending limit">{naira(limit)}</KeyValue>}
-            {advance && <KeyValue label="Cash advance">{naira(advance)}</KeyValue>}
-            <KeyValue label="Payment">{method.charAt(0) + method.slice(1).toLowerCase()}</KeyValue>
+            {type === "PURCHASE" && limit && <KeyValue label="Item money">{naira(limit)}</KeyValue>}
           </div>
-          <Notice tone="info">You&apos;ll confirm completion once the rider finishes the task.</Notice>
+          <Notice tone="info">Next you&apos;ll see the total (item money plus the errand fee) and pay in the app. You confirm completion once the rider finishes.</Notice>
         </div>
       )}
 
@@ -199,7 +229,7 @@ export function ErrandFlow() {
           </Button>
         )}
         <Button size="lg" className="flex-1" onClick={step < 2 ? next : submit} loading={busy}>
-          {step < 2 ? "Continue" : "Submit errand"}
+          {step < 2 ? "Continue" : "Continue to payment"}
         </Button>
       </div>
     </div>

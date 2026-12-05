@@ -7,39 +7,30 @@ import { toast } from "sonner";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { errorMessage } from "@/lib/app/api";
 import { deliveryStatus, formatDateTime, isPaymentSettled, naira } from "@/lib/app/format";
-import { deliveries, payments } from "@/lib/app/services";
+import { deliveries } from "@/lib/app/services";
+import { AlreadyPaidError, startCheckout } from "@/lib/app/checkout";
 import type { Delivery } from "@/lib/app/types";
 import { Button, ReasonModal, StatusBadge } from "../ui";
-import { BankTransferModal } from "./BankTransfer";
 import { ConfirmReceiptModal } from "./ConfirmReceiptModal";
 
 /** A customer's deliveries with the same per-status actions as the mobile app. */
 export function DeliveryList({ items, onChanged }: { items: Delivery[]; onChanged: () => void }) {
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [payId, setPayId] = useState<string | null>(null);
-  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [payingId, setPayingId] = useState<string | null>(null);
 
-  const verify = async (d: Delivery) => {
-    setVerifyingId(d._id);
+  const pay = async (d: Delivery) => {
+    setPayingId(d._id);
     try {
-      const pay = await payments.forDelivery(d._id);
-      const reference = pay.data?.reference;
-      if (!reference) {
-        toast.error("No payment found for this delivery yet.");
-        return;
-      }
-      const res = await payments.verify(reference);
-      if (res.success && res.data?.status === "successful") {
-        toast.success("Payment confirmed.");
+      await startCheckout({ deliveryId: d._id }, { returnTo: `/app/deliveries/${d._id}` });
+    } catch (e) {
+      if (e instanceof AlreadyPaidError) {
+        toast.success("This delivery is already paid.");
         onChanged();
       } else {
-        toast.message("Payment not confirmed yet", { description: res.message || "Give it a minute and check again." });
+        toast.error(e instanceof Error ? e.message : "We couldn't open the payment page.");
       }
-    } catch (e) {
-      toast.error(errorMessage(e, "We couldn't check this payment."));
-    } finally {
-      setVerifyingId(null);
+      setPayingId(null);
     }
   };
 
@@ -50,10 +41,9 @@ export function DeliveryList({ items, onChanged }: { items: Delivery[]; onChange
           const meta = deliveryStatus(d.status);
           const unpaid = !isPaymentSettled(d);
           const canPay = d.status === "created" && unpaid;
-          const canVerify = unpaid && d.status !== "cancelled";
           const canCancel = d.status === "created" || d.status === "rescue_requested";
           const canConfirm = d.status === "delivered";
-          const hasActions = canPay || canVerify || canCancel || canConfirm;
+          const hasActions = canPay || canCancel || canConfirm;
 
           return (
             <li key={d._id} className="bg-white">
@@ -77,13 +67,8 @@ export function DeliveryList({ items, onChanged }: { items: Delivery[]; onChange
                     </Button>
                   )}
                   {canPay && (
-                    <Button size="sm" onClick={() => setPayId(d._id)}>
+                    <Button size="sm" loading={payingId === d._id} onClick={() => pay(d)}>
                       Pay now
-                    </Button>
-                  )}
-                  {canVerify && (
-                    <Button size="sm" variant="secondary" loading={verifyingId === d._id} onClick={() => verify(d)}>
-                      Check payment
                     </Button>
                   )}
                   {canCancel && (
@@ -126,17 +111,6 @@ export function DeliveryList({ items, onChanged }: { items: Delivery[]; onChange
         onClose={() => setConfirmId(null)}
         onDone={() => {
           setConfirmId(null);
-          onChanged();
-        }}
-      />
-
-      <BankTransferModal
-        deliveryId={payId}
-        open={!!payId}
-        onClose={() => setPayId(null)}
-        onPaid={() => {
-          setPayId(null);
-          toast.success("Payment received. We're finding you a rider.");
           onChanged();
         }}
       />

@@ -11,6 +11,9 @@ import {
   RIDE_ACTIVE,
   activeJobFromError,
   apiCode,
+  apiStatus,
+  capacityFromError,
+  type ActiveJobs,
   apiErrorBody,
   isWorkBlock,
   riderApi,
@@ -59,9 +62,18 @@ interface RiderRuntime {
   block: WorkBlock | null;
   clearBlock: () => void;
   isOnline: boolean;
-  /** Any job in progress (delivery, ride, errand or pay-on-delivery): the rider stays online and tracked but gets no new offers. */
+  /** At least one job in progress (delivery, ride, errand or pay-on-delivery). The rider stays online and tracked. */
   busy: boolean;
+  /** The first active job (kept for screens that show one). */
   activeJob: ActiveJob | null;
+  /** Every active job: up to 3 deliveries/errands with nearby pickups, or a single ride. */
+  activeJobs: ActiveJob[];
+  /** Room for another nearby delivery or errand (GET /driver/active-jobs). */
+  canTakeMore: boolean;
+  /** Rides can't be combined with anything else. */
+  canTakeRides: boolean;
+  maxJobs: number;
+  stackRadiusKm: number;
   /** Record a job the server says the rider is busy with (409 ACTIVE_JOB). */
   noteActiveJob: (job: ActiveJob) => void;
   toggling: boolean;
@@ -121,6 +133,8 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
   const [deliveriesLoaded, setDeliveriesLoaded] = useState(false);
   const [activeRide, setActiveRide] = useState<Ride | null>(null);
   const [otherJob, setOtherJob] = useState<ActiveJob | null>(null);
+  // GET /driver/active-jobs; null until loaded, or when the backend doesn't have it yet (falls back to the job lists).
+  const [capacity, setCapacity] = useState<ActiveJobs | null>(null);
   // What the server last said the rider is busy with; covers the gap until the job lists catch up.
   const [serverJob, setServerJob] = useState<ActiveJob | null>(null);
   // Until the job lists have loaded once we don't know if the rider is busy, so don't ask for offers yet.
@@ -130,12 +144,20 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
   const latest = useRef<Coords | null>(null);
 
   const activeDeliveries = allDeliveries.filter((d) => DELIVERY_ACTIVE_FOR_RIDER.includes(d.status));
-  const activeJob: ActiveJob | null = activeDeliveries[0]
-    ? { type: "delivery", id: activeDeliveries[0]._id, status: activeDeliveries[0].status }
-    : activeRide
-      ? { type: "ride", id: activeRide._id, referenceId: activeRide.referenceId, status: activeRide.status }
-      : otherJob ?? serverJob;
-  const busy = !!activeJob;
+  const derivedJobs: ActiveJob[] = [
+    ...activeDeliveries.map((d) => ({ type: "delivery" as const, id: d._id, referenceId: d.referenceId, status: d.status })),
+    ...(activeRide ? [{ type: "ride" as const, id: activeRide._id, referenceId: activeRide.referenceId, status: activeRide.status }] : []),
+    ...(otherJob ? [otherJob] : []),
+  ];
+  const activeJobs: ActiveJob[] = capacity ? capacity.jobs : derivedJobs.length ? derivedJobs : serverJob ? [serverJob] : [];
+  const activeJob: ActiveJob | null = activeJobs[0] ?? null;
+  const busy = activeJobs.length > 0;
+  const canTakeMore = capacity ? capacity.canTakeMore : !busy;
+  const canTakeRides = capacity ? capacity.canTakeRides : !busy;
+  const canTakeRidesRef = useRef(canTakeRides);
+  useEffect(() => {
+    canTakeRidesRef.current = canTakeRides;
+  }, [canTakeRides]);
   const busyRef = useRef(busy);
   useEffect(() => {
     busyRef.current = busy;
@@ -192,12 +214,27 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
     return true;
   }, []);
 
+  /** GET /driver/active-jobs is the source of truth; older backends without it fall back to the job lists. */
+  const capacitySupported = useRef(true);
+  const refreshCapacity = useCallback(async () => {
+    if (capacitySupported.current) {
+      try {
+        setCapacity(await riderApi.activeJobs());
+        return true;
+      } catch (e) {
+        if (apiStatus(e) === 404) capacitySupported.current = false;
+        else return false;
+      }
+    }
+    return refreshOtherJobs();
+  }, [refreshOtherJobs]);
+
   const refreshJobs = useCallback(async () => {
-    const [, , others] = await Promise.all([refreshDeliveries(), refreshRide(), refreshOtherJobs()]);
+    const [, , known] = await Promise.all([refreshDeliveries(), refreshRide(), refreshCapacity()]);
     // The lists are now authoritative; drop the server's hint once they've loaded.
-    if (others) setServerJob(null);
+    if (known) setServerJob(null);
     setJobsLoaded(true);
-  }, [refreshDeliveries, refreshRide, refreshOtherJobs]);
+  }, [refreshDeliveries, refreshRide, refreshCapacity]);
 
   const noteActiveJob = useCallback(
     (job: ActiveJob) => {
@@ -355,12 +392,17 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
 
   /* ------------------------------- Offers ------------------------------ */
 
-  const shouldLookForOffers = isOnline && canWork && jobsLoaded && !busy;
+  // Free riders, and busy riders with room for another nearby delivery/errand, still get offers.
+  const shouldLookForOffers = isOnline && canWork && jobsLoaded && canTakeMore;
 
   const pollOffers = useCallback(async () => {
     const loc = latest.current;
     if (!loc) return;
-    const [deliveriesRes, ridesRes] = await Promise.allSettled([riderApi.deliveryOffers(loc.lat, loc.lng), riderApi.rideOffers(loc.lat, loc.lng)]);
+    const [deliveriesRes, ridesRes] = await Promise.allSettled([
+      riderApi.deliveryOffers(loc.lat, loc.lng),
+      // Rides can't be combined with other jobs, so a busy rider only looks for deliveries.
+      canTakeRidesRef.current ? riderApi.rideOffers(loc.lat, loc.lng) : Promise.resolve({ rides: [] as Ride[], count: 0 }),
+    ]);
 
     for (const res of [deliveriesRes, ridesRes]) {
       if (res.status === "rejected") {
@@ -368,6 +410,12 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
         if (busyWith) {
           // 409 ACTIVE_JOB: the server knows about a job we haven't picked up yet.
           noteActiveJob(busyWith);
+          return;
+        }
+        if (capacityFromError(res.reason)) {
+          // 409 JOB_LIMIT_REACHED (or similar): full up; refresh what we hold and stop showing offers.
+          setOffer(null);
+          refreshJobs();
           return;
         }
         const b = toWorkBlock(res.reason);
@@ -399,7 +447,7 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
       if (next) notify(next);
       return next;
     });
-  }, [noteActiveJob]);
+  }, [noteActiveJob, refreshJobs]);
 
   useInterval(pollOffers, shouldLookForOffers ? OFFER_POLL_MS : null);
 
@@ -449,6 +497,11 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
         isOnline,
         busy,
         activeJob,
+        activeJobs,
+        canTakeMore,
+        canTakeRides,
+        maxJobs: capacity?.max ?? 1,
+        stackRadiusKm: capacity?.stackRadiusKm ?? 3,
         noteActiveJob,
         toggling,
         setOnline,

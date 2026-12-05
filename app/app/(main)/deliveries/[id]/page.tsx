@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, MessageSquare, Phone, RefreshCw, Star } from "lucide-react";
+import { ArrowLeft, CalendarClock, CreditCard, MessageSquare, Phone, RefreshCw, Star } from "lucide-react";
 import { toast } from "sonner";
 import { RouteStops } from "@/components/dashboard/primitives";
-import { BankTransferModal } from "@/components/app/customer/BankTransfer";
+import { HandoverCodes } from "@/components/app/customer/HandoverCodes";
 import { ConfirmReceiptModal } from "@/components/app/customer/ConfirmReceiptModal";
 import { RouteMap } from "@/components/app/RouteMap";
 import { Button, KeyValue, Notice, PageLoader, ReasonModal, Spinner, StatusBadge } from "@/components/app/ui";
@@ -15,6 +15,7 @@ import { errorMessage } from "@/lib/app/api";
 import { deliveryStatus, formatDateTime, humanize, initials, isPaymentSettled, naira, shortRef } from "@/lib/app/format";
 import { useInterval } from "@/lib/app/hooks";
 import { deliveries } from "@/lib/app/services";
+import { AlreadyPaidError, PAYMENT_METHOD_LABEL, startCheckout } from "@/lib/app/checkout";
 import type { Delivery } from "@/lib/app/types";
 
 const STEPS = [
@@ -41,7 +42,7 @@ export default function TrackDeliveryPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [payOpen, setPayOpen] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [attempt, setAttempt] = useState(1);
   const [retrying, setRetrying] = useState(false);
   const lastStatus = useRef<string | null>(null);
@@ -82,9 +83,13 @@ export default function TrackDeliveryPage() {
     if (document.visibilityState === "visible") load();
   }, live ? 5000 : null);
 
+  const paid = !!delivery && isPaymentSettled(delivery);
+  const scheduled = !!delivery?.schedule?.hold && status === "created";
+
   // While nobody has accepted, widen the search every 30 seconds, as the app does.
+  // Not before it's paid (it isn't sent to riders yet) or while it's scheduled (SCHEDULED).
   useEffect(() => {
-    if (status !== "created") return;
+    if (status !== "created" || !paid || scheduled) return;
     const t = window.setTimeout(async () => {
       setRetrying(true);
       try {
@@ -97,7 +102,22 @@ export default function TrackDeliveryPage() {
       }
     }, RETRY_SEARCH_MS);
     return () => window.clearTimeout(t);
-  }, [status, attempt, id]);
+  }, [status, attempt, id, paid, scheduled]);
+
+  const pay = async () => {
+    setPaying(true);
+    try {
+      await startCheckout({ deliveryId: id });
+    } catch (e) {
+      if (e instanceof AlreadyPaidError) {
+        toast.success("This delivery is already paid.");
+        load();
+      } else {
+        toast.error(e instanceof Error ? e.message : "We couldn't open the payment page.");
+      }
+      setPaying(false);
+    }
+  };
 
   if (loadError && !delivery) {
     return (
@@ -159,7 +179,39 @@ export default function TrackDeliveryPage() {
         </div>
 
         <div className="space-y-5">
-          {status === "created" && (
+          {status === "created" && unpaid && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-5">
+              <div className="flex items-start gap-3">
+                <CreditCard aria-hidden className="mt-0.5 size-5 shrink-0 text-amber-700" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-amber-900">Waiting for payment</p>
+                  <p className="mt-0.5 text-[13px] text-amber-900/80">
+                    Pay by card, bank transfer, OPay or USSD. {scheduled ? "Your booking is held" : "We start finding a rider"} as soon as it&apos;s paid.
+                    {delivery.paymentExpiresAt ? ` Unpaid bookings are cancelled at ${formatDateTime(delivery.paymentExpiresAt)}.` : " Unpaid bookings are cancelled after 15 minutes."}
+                  </p>
+                  <Button className="mt-3" onClick={pay} loading={paying}>
+                    Pay {delivery.fare?.totalFare ? naira(delivery.fare.totalFare) : "now"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {scheduled && !unpaid && (
+            <div className="rounded-lg border border-brand-hairline p-5">
+              <div className="flex items-start gap-3">
+                <CalendarClock aria-hidden className="mt-0.5 size-5 shrink-0 text-brand-primary" />
+                <div>
+                  <p className="text-sm font-medium">Scheduled for {formatDateTime(delivery.schedule?.scheduledFor)}</p>
+                  <p className="mt-0.5 text-[13px] text-brand-ink-muted">
+                    A rider can book it ahead. About 30 minutes before pickup it goes to them, or to the nearest free rider, and you&apos;ll get a notification.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {status === "created" && !unpaid && !scheduled && (
             <div className="rounded-lg border border-brand-hairline p-5">
               <div className="flex items-center gap-2">
                 <Spinner className="text-brand-primary" />
@@ -171,14 +223,6 @@ export default function TrackDeliveryPage() {
               <p className="mt-2 text-xs text-brand-ink-muted">
                 {retrying ? `Widening the search (attempt ${attempt + 1})` : `Searching · attempt ${attempt}`} · usually 2–5 minutes
               </p>
-              {unpaid && delivery.payment?.method === "transfer" && (
-                <Notice tone="warning" className="mt-4">
-                  We start matching riders once your transfer is received.{" "}
-                  <button type="button" onClick={() => setPayOpen(true)} className="font-medium underline">
-                    Pay now
-                  </button>
-                </Notice>
-              )}
             </div>
           )}
 
@@ -249,6 +293,10 @@ export default function TrackDeliveryPage() {
             </div>
           )}
 
+          {!unpaid && ["created", "assigned", "picked_up", "rescue_requested"].includes(status) && (
+            <HandoverCodes deliveryId={delivery._id} refreshKey={status} recipientPhone={delivery.recipientPhone ?? delivery.dropoff?.phone} />
+          )}
+
           {status === "delivered" && (
             <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
               <p className="text-sm font-medium text-emerald-800">Your package has been delivered.</p>
@@ -270,7 +318,7 @@ export default function TrackDeliveryPage() {
               {delivery.fare?.totalFare ? <KeyValue label="Fare">{naira(delivery.fare.totalFare)}</KeyValue> : null}
               {delivery.payment?.method && (
                 <KeyValue label="Payment">
-                  {humanize(delivery.payment.method)}
+                  {PAYMENT_METHOD_LABEL[delivery.payment.method] ?? humanize(delivery.payment.method)}
                   {delivery.payment.status ? ` · ${humanize(delivery.payment.status)}` : ""}
                 </KeyValue>
               )}
@@ -312,17 +360,6 @@ export default function TrackDeliveryPage() {
         onClose={() => setConfirmOpen(false)}
         onDone={() => {
           setConfirmOpen(false);
-          load();
-        }}
-      />
-
-      <BankTransferModal
-        deliveryId={delivery._id}
-        open={payOpen}
-        onClose={() => setPayOpen(false)}
-        onPaid={() => {
-          setPayOpen(false);
-          toast.success("Payment received.");
           load();
         }}
       />

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BarChart3, Bell, Bike, CalendarClock, ChevronRight, FileText, Flame, Gift, KeyRound, Landmark, LifeBuoy, LogOut, Receipt, ShieldCheck, Trash2, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, Bell, Bike, CalendarCheck, CalendarClock, ChevronRight, FileText, Flame, Gift, KeyRound, Landmark, LifeBuoy, LogOut, Receipt, ShieldCheck, Trash2, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { Button, Modal, Notice, StatusBadge } from "@/components/app/ui";
 import { InstallButton } from "@/components/pwa/InstallButton";
 import { PasswordInput } from "@/components/app/auth/PasswordInput";
@@ -43,6 +43,7 @@ export default function ProfilePage() {
     { href: "/app/rider/rewards", label: "Bonuses and referrals", icon: Gift },
   ];
   const work: Row[] = [
+    { href: "/app/rider/scheduled", label: "Scheduled deliveries", icon: CalendarCheck },
     { href: "/app/rider/hotspots", label: "Hotspots", icon: Flame },
     { href: "/app/rider/schedule", label: "Schedule, zones and breaks", icon: CalendarClock },
     { href: "/app/rider/performance", label: "Performance and ratings", icon: BarChart3 },

@@ -7,6 +7,7 @@ import React from "react";
 import {
   BarChart3,
   Bell,
+  CalendarCheck,
   Bike,
   CalendarClock,
   Flame,
@@ -41,7 +42,8 @@ const RIDER_JOBS: NavItem = {
   href: "/app/rider/jobs",
   label: "Jobs",
   icon: Package,
-  match: (p) => p.startsWith("/app/rider/jobs") || p.startsWith("/app/rider/deliveries") || p.startsWith("/app/rider/rides") || p.startsWith("/app/rider/pod"),
+  match: (p) =>
+    p.startsWith("/app/rider/jobs") || p.startsWith("/app/rider/deliveries") || p.startsWith("/app/rider/rides") || p.startsWith("/app/rider/pod") || p.startsWith("/app/rider/scheduled"),
 };
 const RIDER_EARNINGS: NavItem = {
   href: "/app/rider/earnings",
@@ -63,7 +65,10 @@ const RIDER_NAV: NavItem[] = [
       p.startsWith("/app/profile") ||
       p.startsWith("/app/notifications") ||
       p.startsWith("/app/support") ||
-      ["/app/rider/vehicle", "/app/rider/bank", "/app/rider/documents", "/app/rider/hotspots", "/app/rider/schedule", "/app/rider/rewards", "/app/rider/performance"].some((x) => p.startsWith(x)),
+      ["/app/rider/vehicle", "/app/rider/bank", "/app/rider/documents", "/app/rider/hotspots", "/app/rider/schedule", "/app/rider/rewards", "/app/rider/performance"].some(
+        // Whole segments only: "/app/rider/schedule" must not match "/app/rider/scheduled".
+        (x) => p === x || p.startsWith(`${x}/`),
+      ),
   },
 ];
 
@@ -72,6 +77,7 @@ const RIDER_SIDEBAR: NavItem[] = [
   RIDER_HOME,
   RIDER_JOBS,
   RIDER_EARNINGS,
+  { href: "/app/rider/scheduled", label: "Scheduled", icon: CalendarCheck },
   { href: "/app/rider/hotspots", label: "Hotspots", icon: Flame },
   { href: "/app/rider/schedule", label: "Schedule", icon: CalendarClock },
   { href: "/app/rider/rewards", label: "Bonuses", icon: Gift },

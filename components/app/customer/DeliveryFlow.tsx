@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Banknote, Bike, Clock, Landmark, Navigation } from "lucide-react";
+import { Bike, CalendarClock, Clock, CreditCard, Navigation, Zap } from "lucide-react";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/app/api";
@@ -14,7 +14,8 @@ import type { FareQuote, Place } from "@/lib/app/types";
 import { Button, Notice, Spinner, Stepper } from "../ui";
 import { PlaceInput } from "../PlaceInput";
 import { RouteMap } from "../RouteMap";
-import { BankTransferPanel } from "./BankTransfer";
+import { apiCode } from "@/lib/app/rider-api";
+import { startCheckout } from "@/lib/app/checkout";
 
 const STEPS = ["Route", "Details", "Payment"];
 
@@ -30,12 +31,12 @@ export function DeliveryFlow() {
   const [recent, setRecent] = useState<Place[]>([]);
   const [phone, setPhone] = useState("");
   const [item, setItem] = useState("");
-  const [method, setMethod] = useState<"transfer" | "cash">("transfer");
+  const [when, setWhen] = useState<"now" | "later">("now");
+  const [scheduleAt, setScheduleAt] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteState, setQuoteState] = useState<"idle" | "loading" | "error">("idle");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [awaitingPayment, setAwaitingPayment] = useState<string | null>(null);
 
   // Recent addresses from past deliveries, like the mobile app's "Recent" list.
   useEffect(() => {
@@ -111,8 +112,21 @@ export function DeliveryFlow() {
 
   const total = quote?.fare?.totalFare ?? 0;
 
+  /** Scheduled bookings must be 30 minutes to 7 days ahead (INVALID_SCHEDULE_TIME otherwise). */
+  const scheduleProblem = (): string | null => {
+    if (when !== "later") return null;
+    if (!scheduleAt) return "Choose the date and time for pickup.";
+    const at = new Date(scheduleAt).getTime();
+    if (!Number.isFinite(at)) return "Choose a valid date and time.";
+    if (at < Date.now() + 30 * 60000) return "Schedule pickup at least 30 minutes from now.";
+    if (at > Date.now() + 7 * 24 * 3600000) return "You can schedule up to 7 days ahead.";
+    return null;
+  };
+
   const submit = async () => {
     if (!pickup || !dropoff || !user) return;
+    const problem = scheduleProblem();
+    if (problem) return setError(problem);
     setSubmitting(true);
     setError(null);
     try {
@@ -131,22 +145,32 @@ export function DeliveryFlow() {
         itemWeight: 2,
         itemValue: 5000,
         itemType: item.trim(),
-        paymentMethod: method,
+        itemDescription: item.trim(),
+        paymentMethod: "checkout",
+        ...(when === "later" && scheduleAt ? { scheduledFor: new Date(scheduleAt).toISOString() } : {}),
         quoteId: quote?.quoteId,
         expectedFare: total,
       });
-      const { delivery, requiresPayment, payment } = res.data ?? ({} as typeof res.data);
+      const { delivery } = res.data ?? ({} as typeof res.data);
       if (!delivery?._id) throw new Error(res.message || "We couldn't create your delivery.");
-      if (requiresPayment && payment?.nextAction === "show_bank_details") {
-        setAwaitingPayment(delivery._id);
-      } else if (requiresPayment) {
-        throw new Error("Payment couldn't be started. Please try again.");
-      } else {
-        router.push(`/app/deliveries/${delivery._id}`);
+      // Every delivery is paid on the checkout page before it goes to riders.
+      try {
+        await startCheckout({ deliveryId: delivery._id });
+      } catch (payErr) {
+        // The booking exists; let the customer pay from its page (unpaid bookings expire after 15 minutes).
+        router.push(`/app/deliveries/${delivery._id}?pay=1`);
+        throw payErr;
       }
+      return; // leaving for the checkout page
     } catch (e) {
-      setError(errorMessage(e, "We couldn't send your request."));
-    } finally {
+      const code = apiCode(e);
+      setError(
+        code === "INVALID_SCHEDULE_TIME"
+          ? errorMessage(e, "Choose a time 30 minutes to 7 days from now.")
+          : code === "CASH_NOT_ACCEPTED"
+            ? "Cash isn't accepted. You'll pay by card, transfer, OPay or USSD."
+            : errorMessage(e, "We couldn't send your request."),
+      );
       setSubmitting(false);
     }
   };
@@ -164,29 +188,6 @@ export function DeliveryFlow() {
     ),
     [pickup, dropoff, step, item, phone],
   );
-
-  if (awaitingPayment) {
-    return (
-      <div className="mx-auto max-w-md">
-        <h2 className="text-lg font-semibold">Pay by bank transfer</h2>
-        <p className="mt-1 mb-5 text-sm text-brand-ink-muted">
-          Your request is saved. We start looking for a rider as soon as your transfer arrives.
-        </p>
-        <BankTransferPanel
-          deliveryId={awaitingPayment}
-          fallbackAmount={total}
-          onPaid={() => router.push(`/app/deliveries/${awaitingPayment}`)}
-        />
-        <button
-          type="button"
-          className="mt-4 w-full text-center text-sm text-brand-ink-muted hover:text-brand-ink"
-          onClick={() => router.push(`/app/deliveries/${awaitingPayment}`)}
-        >
-          I&apos;ll pay later
-        </button>
-      </div>
-    );
-  }
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
@@ -283,29 +284,22 @@ export function DeliveryFlow() {
             </div>
 
             <fieldset>
-              <legend className="dash-label">Payment method</legend>
+              <legend className="dash-label">When</legend>
               <div className="grid gap-2 sm:grid-cols-2">
                 {(
                   [
-                    { id: "transfer", label: "Bank transfer", hint: "Pay now, held until delivery", icon: Landmark },
-                    { id: "cash", label: "Cash on delivery", hint: "Pay the rider in cash", icon: Banknote },
+                    { id: "now", label: "Now", hint: "A rider is found right after you pay", icon: Zap },
+                    { id: "later", label: "Schedule", hint: "30 minutes to 7 days ahead", icon: CalendarClock },
                   ] as const
                 ).map((m) => (
                   <label
                     key={m.id}
                     className={cn(
                       "flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 text-sm transition-colors",
-                      method === m.id ? "border-brand-primary bg-brand-primary/[0.04]" : "border-brand-hairline hover:bg-brand-canvas-soft/60",
+                      when === m.id ? "border-brand-primary bg-brand-primary/[0.04]" : "border-brand-hairline hover:bg-brand-canvas-soft/60",
                     )}
                   >
-                    <input
-                      type="radio"
-                      name="payment"
-                      value={m.id}
-                      checked={method === m.id}
-                      onChange={() => setMethod(m.id)}
-                      className="mt-0.5 accent-brand-primary"
-                    />
+                    <input type="radio" name="when" value={m.id} checked={when === m.id} onChange={() => setWhen(m.id)} className="mt-0.5 accent-brand-primary" />
                     <span>
                       <span className="flex items-center gap-1.5 font-medium text-brand-ink">
                         <m.icon aria-hidden className="size-4 text-brand-ink-muted" />
@@ -316,7 +310,29 @@ export function DeliveryFlow() {
                   </label>
                 ))}
               </div>
+              {when === "later" && (
+                <div className="mt-3">
+                  <label htmlFor="schedule-at" className="dash-label">
+                    Pickup date and time
+                  </label>
+                  <input
+                    id="schedule-at"
+                    type="datetime-local"
+                    className="dash-input h-11"
+                    value={scheduleAt}
+                    min={localInputValue(new Date(Date.now() + 31 * 60000))}
+                    max={localInputValue(new Date(Date.now() + 7 * 24 * 3600000))}
+                    onChange={(e) => setScheduleAt(e.target.value)}
+                  />
+                  <p className="mt-1 text-xs text-brand-ink-faint">A rider books it ahead and picks up at this time. You pay now.</p>
+                </div>
+              )}
             </fieldset>
+
+            <div className="flex items-start gap-3 rounded-lg bg-brand-canvas-soft px-4 py-3 text-[13px] text-brand-ink-secondary">
+              <CreditCard aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-ink-muted" />
+              <span>You&apos;ll pay on a secure checkout page by card, bank transfer, OPay or USSD. Unpaid bookings are cancelled after 15 minutes.</span>
+            </div>
 
             {summary}
           </div>
@@ -346,7 +362,7 @@ export function DeliveryFlow() {
               loading={submitting}
               disabled={quoteState !== "idle" || !quote}
             >
-              {quote ? `Request rider · ${quote.fare?.formatted ?? naira(total)}` : "Request rider"}
+              {quote ? `${when === "later" ? "Schedule and pay" : "Continue to payment"} · ${quote.fare?.formatted ?? naira(total)}` : "Continue to payment"}
             </Button>
           )}
         </div>
@@ -355,4 +371,10 @@ export function DeliveryFlow() {
       <RouteMap pickup={pickup} dropoff={dropoff} className="hidden h-[420px] rounded-lg border border-brand-hairline lg:block" />
     </div>
   );
+}
+
+/** A Date as the value a datetime-local input expects (local time, no seconds). */
+function localInputValue(d: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }

@@ -170,10 +170,15 @@ export function PlaceInput({
     }
   };
 
-  const showRecent = !text.trim() || (value && text === value.address);
+  // Without Google Maps, typed search isn't possible, but recent addresses and the current
+  // location still have coordinates, so keep offering those (filtered by what's typed).
+  const noSearch = mapsReady === false;
+  const showRecent = noSearch || !text.trim() || (value && text === value.address);
+  const q = text.trim().toLowerCase();
+  const recentShown = noSearch && q && !(value && text === value.address) ? recent.filter((p) => p.address.toLowerCase().includes(q)) : recent;
   const options: Option[] = [
     ...(allowCurrentLocation ? [{ kind: "current" } as Option] : []),
-    ...(showRecent ? recent.slice(0, 5).map((place) => ({ kind: "recent", place }) as Option) : []),
+    ...(showRecent ? recentShown.slice(0, 5).map((place) => ({ kind: "recent", place }) as Option) : []),
     ...(!showRecent ? predictions.map((prediction) => ({ kind: "prediction", prediction }) as Option) : []),
   ];
 
@@ -228,9 +233,8 @@ export function PlaceInput({
           aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
           autoComplete="off"
           className="dash-input h-11 pr-9 pl-8"
-          placeholder={mapsReady === false ? "Address search is unavailable right now" : placeholder}
+          placeholder={mapsReady === false ? "Pick a recent address or use your location" : placeholder}
           value={text}
-          disabled={mapsReady === false}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
           onChange={(e) => {
@@ -244,7 +248,7 @@ export function PlaceInput({
         {busy && <Spinner className="absolute top-1/2 right-3 -translate-y-1/2 text-brand-ink-faint" />}
       </div>
 
-      {open && options.length > 0 && mapsReady !== false && (
+      {open && options.length > 0 && (
         <ul
           id={listId}
           role="listbox"
@@ -298,6 +302,9 @@ export function PlaceInput({
       )}
 
       {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
+      {mapsReady === false && !value && (
+        <p className="mt-1.5 text-xs text-brand-ink-faint">Typing a new address isn&apos;t available right now. Use a recent address or your current location.</p>
+      )}
       {value && bias && (
         <p className="mt-1 text-xs text-brand-ink-faint">{distanceKm(bias, value).toFixed(1)} km from you</p>
       )}

@@ -7,14 +7,14 @@ import { Banknote, CreditCard } from "lucide-react";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { errorMessage } from "@/lib/app/api";
 import { humanize, naira } from "@/lib/app/format";
-import { activeJobFromError, activeJobHref, apiCode, riderApi, rideStopCoords } from "@/lib/app/rider-api";
+import { activeJobFromError, activeJobHref, apiCode, capacityFromError, riderApi, rideStopCoords } from "@/lib/app/rider-api";
 import { toWorkBlock, useRider } from "@/lib/app/rider-runtime";
 import { Button, Modal, Notice, StatusBadge } from "../ui";
 import { RouteMap } from "../RouteMap";
 
 /** Incoming delivery or ride offer, shown over any rider page while online. */
 export function RequestModal() {
-  const { offer, dismissOffer, refreshJobs, noteActiveJob } = useRider();
+  const { offer, dismissOffer, refreshJobs, noteActiveJob, activeJobs } = useRider();
   const router = useRouter();
   const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +48,19 @@ export function RequestModal() {
         // One job at a time: close the offer and point the rider back to what they're on.
         toast.error(errorMessage(e), { action: { label: "Open job", onClick: () => router.push(activeJobHref(busyWith)) } });
         noteActiveJob(busyWith);
+        return;
+      }
+      const capacity = capacityFromError(e);
+      if (capacity) {
+        // Too far from current jobs, or full: this offer isn't for this rider right now.
+        toast.error(capacity.message);
+        dismissOffer(job._id);
+        refreshJobs();
+        return;
+      }
+      if (code === "SCHEDULED_USE_CLAIM") {
+        toast.error(errorMessage(e), { action: { label: "Scheduled jobs", onClick: () => router.push("/app/rider/scheduled") } });
+        dismissOffer(job._id);
         return;
       }
       if (code === "NOT_OFFERED_YET") {
@@ -94,7 +107,13 @@ export function RequestModal() {
       open
       onClose={() => dismissOffer(job._id)}
       title={isRide ? "New ride request" : "New delivery request"}
-      description={toPickupKm != null ? `${toPickupKm.toFixed(1)} km to pickup` : "Accept to head to the pickup."}
+      description={
+        activeJobs.length
+          ? `Near your current job${activeJobs.length === 1 ? "" : "s"}${toPickupKm != null ? ` · ${toPickupKm.toFixed(1)} km to pickup` : ""}`
+          : toPickupKm != null
+            ? `${toPickupKm.toFixed(1)} km to pickup`
+            : "Accept to head to the pickup."
+      }
       footer={
         <>
           <Button variant="secondary" onClick={decline} loading={busy === "decline"} disabled={!!busy}>

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ArrowRight, BarChart3, CalendarClock, ChevronRight, Flame, Gift, LocateFixed, Radio, ShieldCheck, type LucideIcon } from "lucide-react";
+import { ArrowRight, BarChart3, CalendarCheck, CalendarClock, ChevronRight, Flame, Gift, LocateFixed, Radio, ShieldCheck, type LucideIcon } from "lucide-react";
 import { EmptyState, RouteStops } from "@/components/dashboard/primitives";
 import { RiderDeliveryRow } from "@/components/app/rider/RiderDeliveryRow";
 import { BreakControl } from "@/components/app/rider/BreakControl";
@@ -30,7 +30,7 @@ const NEXT_STEP_COPY: Record<string, { title: string; body: string; cta: string;
 export default function RiderHome() {
   const router = useRouter();
   const user = useSession((s) => s.user);
-  const { kyc, kycLoaded, canWork, block, isIndividual, isOnline, busy, activeJob, toggling, setOnline, location, locationError, activeDeliveries, activeRide, deliveriesLoaded } = useRider();
+  const { kyc, kycLoaded, canWork, block, isIndividual, isOnline, busy, activeJob, activeJobs, canTakeMore, maxJobs, stackRadiusKm, toggling, setOnline, location, locationError, activeDeliveries, activeRide, deliveriesLoaded } = useRider();
   const [confirmOffline, setConfirmOffline] = useState(false);
   const dash = useResource(riderApi.dashboard, { enabled: !!kyc?.canWork, pollMs: 120000 });
   const schedule = useResource(riderApi.schedule, { enabled: !!kyc?.canWork });
@@ -96,13 +96,23 @@ export default function RiderHome() {
           <div className="flex items-center gap-3">
             <span className={cn("size-2.5 rounded-full", isOnline ? (busy ? "bg-brand-primary" : paused ? "bg-amber-500" : "bg-emerald-500") : "bg-brand-ink-faint")} />
             <div>
-              <p className="text-sm font-medium">{isOnline ? (busy ? "Online · on a job" : paused ? "Online, no new offers" : "Accepting jobs") : "Not accepting jobs"}</p>
+              <p className="text-sm font-medium">{isOnline
+                  ? busy
+                    ? `Online · ${activeJobs.length} job${activeJobs.length === 1 ? "" : "s"} in progress`
+                    : paused
+                      ? "Online, no new offers"
+                      : "Accepting jobs"
+                  : "Not accepting jobs"}</p>
               <p className="text-[13px] text-brand-ink-muted">
                 {notReady
                   ? "Finish the steps above to go online."
                   : busy
                     ? isOnline
-                      ? "You're tracked, but you won't get or accept new jobs until you finish this one."
+                      ? canTakeMore
+                        ? `You can take up to ${Math.max(0, maxJobs - activeJobs.length)} more deliver${maxJobs - activeJobs.length === 1 ? "y" : "ies"} or errands with pickups within ${stackRadiusKm} km.`
+                        : activeJob?.type === "ride"
+                          ? "Rides can't be combined with other jobs. New offers start when this ride ends."
+                          : `You're carrying the most jobs at once (${maxJobs}). New offers start when you finish one.`
                       : "Your location is still shared for this job. Go online to get offers when it's done."
                     : isOnline
                       ? "Keep this tab open — offers pop up here."
@@ -152,7 +162,7 @@ export default function RiderHome() {
                 <Spinner /> Finding your location
               </>
             )}
-            {!busy && !paused && canWork && location && !locationError && (
+            {canTakeMore && !paused && canWork && location && !locationError && (
               <span className="ml-auto inline-flex items-center gap-1.5">
                 <Radio aria-hidden className="size-4 text-brand-primary" />
                 Looking for jobs
@@ -261,6 +271,7 @@ export default function RiderHome() {
 
       <Section title="Tools">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Shortcut href="/app/rider/scheduled" icon={CalendarCheck} title="Scheduled" body="Book deliveries for later" />
           <Shortcut href="/app/rider/hotspots" icon={Flame} title="Hotspots" body="Where orders are now" />
           <Shortcut href="/app/rider/schedule" icon={CalendarClock} title="Schedule" body="Shifts, zones, breaks" />
           {isIndividual && <Shortcut href="/app/rider/rewards" icon={Gift} title="Bonuses" body="Challenges and referrals" />}

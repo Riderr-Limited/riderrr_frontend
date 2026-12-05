@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { RouteMap } from "@/components/app/RouteMap";
 import { OfflineDuringJobNotice } from "@/components/app/rider/kit";
+import { HandoverCodeModal } from "@/components/app/rider/HandoverCodeModal";
 import { Button, KeyValue, Modal, Notice, PageLoader, ReasonModal, StatusBadge } from "@/components/app/ui";
 import { errorMessage } from "@/lib/app/api";
 import { formatDateTime, humanize, naira, riderDeliveryStatus, shortRef } from "@/lib/app/format";
@@ -18,10 +19,12 @@ import { apiCode, riderApi } from "@/lib/app/rider-api";
 export default function RiderDeliveryPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { allDeliveries, deliveriesLoaded, refreshDeliveries, location } = useRider();
+  const { allDeliveries, deliveriesLoaded, refreshDeliveries, refreshJobs, location } = useRider();
   const delivery = allDeliveries.find((d) => d._id === id) ?? null;
   const [acting, setActing] = useState(false);
   const [confirmStep, setConfirmStep] = useState<"pickup" | "deliver" | null>(null);
+  const [codeStep, setCodeStep] = useState<"pickup" | "deliver" | null>(null);
+  const [codeRequired, setCodeRequired] = useState(false);
   const [rescueOpen, setRescueOpen] = useState(false);
   const [rescueReason, setRescueReason] = useState("");
   const [rescueDetails, setRescueDetails] = useState("");
@@ -60,28 +63,51 @@ export default function RiderDeliveryPage() {
   const customerPhone = delivery.customerPhone || delivery.pickup?.phone;
   const dropoffPhone = delivery.dropoff?.phone || delivery.recipientPhone;
 
+  const afterStep = async (pickedUp: boolean) => {
+    if (pickedUp) toast.success("Marked as picked up. Head to the drop-off.");
+    else
+      toast.success(
+        delivery.payment?.method === "cash"
+          ? "Delivery completed. Riderr's commission on this cash job is added to what you owe."
+          : "Delivery completed. You're paid once the customer confirms receipt.",
+      );
+    setConfirmStep(null);
+    setCodeStep(null);
+    // Finishing a job frees a slot, so refresh what the rider can take next as well.
+    await refreshJobs();
+  };
+
+  /** Plain confirm, for deliveries booked before handover codes. Switches to code entry if the server asks for one. */
   const advance = async () => {
     setActing(true);
     try {
-      if (toPickup) {
-        await riderApi.pickedUp(delivery._id);
-        toast.success("Marked as picked up. Head to the drop-off.");
-      } else if (inTransit) {
-        await riderApi.delivered(delivery._id);
-        toast.success(
-          delivery.payment?.method === "cash"
-            ? "Delivery completed. Riderr's commission on this cash job is added to what you owe."
-            : "Delivery completed. You're paid once the customer confirms receipt.",
-        );
-      }
-      setConfirmStep(null);
-      await refreshDeliveries();
+      if (toPickup) await riderApi.pickedUp(delivery._id);
+      else if (inTransit) await riderApi.delivered(delivery._id);
+      await afterStep(toPickup);
     } catch (e) {
-      toast.error(errorMessage(e, "We couldn't update this delivery."));
+      if (apiCode(e) === "CODE_REQUIRED") {
+        setCodeRequired(true);
+        setCodeStep(confirmStep);
+        setConfirmStep(null);
+      } else {
+        toast.error(errorMessage(e, "We couldn't update this delivery."));
+      }
     } finally {
       setActing(false);
     }
   };
+
+  /** With the customer's code (or scanned QR). Errors go back to the code screen. */
+  const advanceWithCode = async (code: string) => {
+    if (codeStep === "pickup") await riderApi.pickedUp(delivery._id, code);
+    else await riderApi.delivered(delivery._id, code);
+    await afterStep(codeStep === "pickup");
+  };
+
+  // Deliveries with handover codes need the pickup and delivery codes.
+  const needsCode = codeRequired || !!delivery.handover;
+  const beginStep = (step: "pickup" | "deliver") => (needsCode ? setCodeStep(step) : setConfirmStep(step));
+
 
   const sendRescue = async () => {
     if (!rescueReason.trim()) return setRescueError("Tell us what happened.");
@@ -150,7 +176,7 @@ export default function RiderDeliveryPage() {
                   Message customer
                 </Link>
               </div>
-              <Button className="mt-4" size="lg" block onClick={() => setConfirmStep(toPickup ? "pickup" : "deliver")}>
+              <Button className="mt-4" size="lg" block onClick={() => beginStep(toPickup ? "pickup" : "deliver")}>
                 {toPickup ? "I've picked it up" : "Mark as delivered"}
               </Button>
             </div>
@@ -249,6 +275,15 @@ export default function RiderDeliveryPage() {
           </Notice>
         )}
       </Modal>
+
+      <HandoverCodeModal
+        open={!!codeStep}
+        stage={codeStep === "pickup" ? "pickup" : "dropoff"}
+        deliveryId={delivery._id}
+        cashToCollect={delivery.payment?.method === "cash" ? delivery.fare?.totalFare : undefined}
+        onClose={() => setCodeStep(null)}
+        submit={advanceWithCode}
+      />
 
       <ReasonModal
         open={cancelOpen}

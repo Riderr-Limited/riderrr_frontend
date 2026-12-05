@@ -34,9 +34,57 @@ export interface DeliveryRequestPayload {
   itemWeight: number;
   itemValue: number;
   itemType: string;
-  paymentMethod: "cash" | "transfer";
+  itemDescription?: string;
+  /** Payment always happens on the hosted checkout page now; cash is refused (CASH_NOT_ACCEPTED). */
+  paymentMethod?: "checkout";
+  /** Optional: book for later, 30 minutes to 7 days ahead (ISO with offset). */
+  scheduledFor?: string;
   quoteId?: string;
   expectedFare?: number;
+}
+
+export interface HandoverCode {
+  code: string;
+  qr: string;
+  verified: boolean;
+  verifiedAt: string | null;
+  locked: boolean;
+  who?: string;
+}
+
+export interface DeliveryCodes {
+  deliveryId: string;
+  referenceId?: string;
+  pickup: HandoverCode;
+  dropoff: HandoverCode;
+}
+
+export interface CheckoutLink {
+  link: string;
+  reference: string;
+  amount: number;
+  currency: string;
+  channels: string[];
+  expiresAt: string | null;
+}
+
+export interface ErrandPayment {
+  reference: string;
+  status: string;
+  total: number;
+  itemMoney: number;
+  deliveryFee: number;
+  itemMoneyStatus?: string;
+  payoutStatus?: string;
+  refund?: { status: string; amount: number } | null;
+}
+
+export interface ErrandQuote {
+  reference: string;
+  total: number;
+  itemMoney: number;
+  deliveryFee: number;
+  currency?: string;
 }
 
 export const deliveries = {
@@ -65,11 +113,22 @@ export const deliveries = {
   cancel: async (id: string, reason: string) =>
     (await api.post<Envelope<unknown>>(`/deliveries/${id}/cancel`, { cancelledBy: "customer", reason })).data,
   retrySearch: async (id: string) => (await api.post(`/deliveries/${id}/retry-search`)).data,
+  /** Pickup and drop-off handover codes (only the customer who booked it). */
+  codes: async (id: string) => (await api.get<Envelope<DeliveryCodes>>(`/deliveries/${id}/codes`)).data.data,
 };
 
 /* ----------------------------- Payments ----------------------------- */
 
 export const payments = {
+  /** Hosted checkout page (card, bank transfer, OPay, USSD). Send exactly one job id. */
+  checkout: async (job: { deliveryId?: string; rideId?: string; errandId?: string }, redirectUrl: string) =>
+    (await api.post<Envelope<CheckoutLink>>("/payments/checkout", { ...job, redirectUrl }, { timeout: 60000 })).data.data,
+  status: async (reference: string) =>
+    (
+      await api.get<Envelope<{ status: string; amount: number; paymentMethod?: string; failureReason?: string; deliveryId?: string; rideId?: string; errandId?: string }>>(
+        `/payments/status/${encodeURIComponent(reference)}`,
+      )
+    ).data.data,
   initializeTransfer: async (deliveryId: string) =>
     (await api.post<Envelope<TransferInit>>("/payments/initialize", { deliveryId, paymentType: "transfer" })).data,
   verify: async (reference: string) =>
@@ -91,15 +150,26 @@ export const payments = {
 export const errands = {
   list: async () =>
     (await api.get<Envelope<Errand[]>>("/errands", { params: { status: "all", limit: 50 } })).data.data ?? [],
-  create: async (body: Record<string, unknown>) => (await api.post<Envelope<Errand>>("/errands", body)).data,
-  cancel: async (id: string, reason: string) => (await api.patch<Envelope<unknown>>(`/errands/${id}/cancel`, { reason })).data,
-  confirmCompletion: async (id: string) => (await api.patch<Envelope<unknown>>(`/errands/${id}/confirm-completion`)).data,
+  create: async (body: Record<string, unknown>) => (await api.post<Envelope<Errand> & { payment?: ErrandQuote }>("/errands", body)).data,
+  payment: async (id: string) => (await api.get<Envelope<ErrandPayment>>(`/errands/${id}/payment`)).data.data,
+  cancel: async (id: string, reason: string) =>
+    (await api.patch<Envelope<unknown> & { refund?: { refundPending?: boolean; amount?: number } }>(`/errands/${id}/cancel`, { reason })).data,
+  confirmCompletion: async (id: string) =>
+    (
+      await api.patch<
+        Envelope<unknown> & { settlement?: { riderFee?: number; spent?: number; itemMoneySent?: number; paidToRider?: number; refundToCustomer?: number } }
+      >(`/errands/${id}/confirm-completion`)
+    ).data,
   dispute: async (id: string, details: string) => (await api.post<Envelope<unknown>>(`/errands/${id}/dispute`, { details })).data,
   // Rider actions
   accept: async (id: string) => (await api.patch<Envelope<unknown>>(`/errands/${id}/accept`)).data,
-  start: async (id: string) => (await api.patch<Envelope<unknown>>(`/errands/${id}/start`)).data,
+  start: async (id: string) =>
+    (await api.patch<Envelope<unknown> & { itemMoney?: { status: string; amount?: number; to?: string; error?: string } }>(`/errands/${id}/start`)).data,
+  /** Retry sending the item money if it failed at start. Never sends twice. */
+  retryItemMoney: async (id: string) =>
+    (await api.post<Envelope<{ status: string; amount?: number; to?: string; error?: string }>>(`/errands/${id}/item-money`)).data,
   atPickup: async (id: string) => (await api.patch<Envelope<unknown>>(`/errands/${id}/at-pickup`)).data,
-  recordExpense: async (id: string, body: { actualSpend: number; note?: string }) =>
+  recordExpense: async (id: string, body: { actualSpend: number; note?: string; receiptUrl?: string }) =>
     (await api.post<Envelope<{ balanceReturned?: number }>>(`/errands/${id}/expense`, body)).data,
   complete: async (id: string, body: { note?: string }) => (await api.patch<Envelope<unknown>>(`/errands/${id}/complete`, body)).data,
 };

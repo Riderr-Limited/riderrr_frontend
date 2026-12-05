@@ -84,6 +84,71 @@ export function activeJobFromError(error: unknown): ActiveJob | null {
   return apiErrorBody<{ activeJob?: ActiveJob }>(error)?.activeJob ?? null;
 }
 
+/** A rider can hold up to 3 deliveries/errands with nearby pickups; rides are one at a time. */
+export const CAPACITY_CODES = ["ACTIVE_JOB", "JOB_LIMIT_REACHED", "JOB_TOO_FAR"] as const;
+export type CapacityCode = (typeof CAPACITY_CODES)[number];
+
+export interface CapacityBlock {
+  code: CapacityCode;
+  message: string;
+  activeJob?: ActiveJob;
+  activeJobs: ActiveJob[];
+}
+
+/** 409 "can't take this job right now" from a job list or accept, or null. */
+export function capacityFromError(error: unknown): CapacityBlock | null {
+  const code = apiCode(error);
+  if (!code || !(CAPACITY_CODES as readonly string[]).includes(code)) return null;
+  const body = apiErrorBody<{ message?: string; activeJob?: ActiveJob; activeJobs?: ActiveJob[] }>(error);
+  return {
+    code: code as CapacityCode,
+    message: body?.message ?? "You can't take this job right now.",
+    activeJob: body?.activeJob,
+    activeJobs: body?.activeJobs ?? (body?.activeJob ? [body.activeJob] : []),
+  };
+}
+
+export interface ActiveJobs {
+  jobs: ActiveJob[];
+  count: number;
+  max: number;
+  canTakeMore: boolean;
+  canTakeRides: boolean;
+  stackRadiusKm: number;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                           Scheduled marketplace                            */
+/* -------------------------------------------------------------------------- */
+
+export interface ScheduledItem {
+  deliveryId: string;
+  referenceId?: string;
+  scheduledFor: string;
+  /** When it's handed to the rider who booked it (30 min before scheduledFor). */
+  releaseAt?: string;
+  pickup: { address: string; lat: number; lng: number };
+  dropoff: { address: string; lat: number; lng: number };
+  item?: { type?: string; description?: string; weight?: number };
+  fare?: number;
+  estimatedDistanceKm?: number;
+  distanceFromYouKm?: number | null;
+  claimed?: boolean;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                               Handover codes                               */
+/* -------------------------------------------------------------------------- */
+
+export const CODE_ERRORS = ["CODE_REQUIRED", "CODE_INVALID", "CODE_LOCKED"] as const;
+
+/** Accepts the 6 digits, or the scanned QR text (RIDERR|<deliveryId>|P|123456). */
+export function normaliseHandoverCode(raw: string): string {
+  const t = raw.trim();
+  if (/^RIDERR\|/i.test(t)) return t;
+  return t.replace(/\D/g, "");
+}
+
 /* -------------------------------------------------------------------------- */
 /*                                   Sign up                                  */
 /* -------------------------------------------------------------------------- */
@@ -623,8 +688,16 @@ export const riderApi = {
   delivery: (id: string) => data<Delivery>(api.get(`/deliveries/${id}`)),
   acceptDelivery: (id: string) => api.post<Envelope<unknown>>(`/deliveries/${id}/accept`).then((r) => r.data),
   declineDelivery: (id: string, reason?: string) => api.post(`/deliveries/${id}/reject`, reason ? { reason } : {}),
-  pickedUp: (id: string) => api.post<Envelope<unknown>>(`/deliveries/${id}/start`).then((r) => r.data),
-  delivered: (id: string) => api.post<Envelope<unknown>>(`/deliveries/${id}/complete`).then((r) => r.data),
+  /** Needs the customer's pickup code (6 digits or scanned QR text). */
+  pickedUp: (id: string, code?: string) => api.post<Envelope<unknown>>(`/deliveries/${id}/start`, code ? { code } : {}).then((r) => r.data),
+  /** Needs the recipient's delivery code (6 digits or scanned QR text). */
+  delivered: (id: string, code?: string) => api.post<Envelope<unknown>>(`/deliveries/${id}/complete`, code ? { code } : {}).then((r) => r.data),
+  activeJobs: () => data<ActiveJobs>(api.get("/driver/active-jobs")),
+  marketplace: (params: { lat?: number; lng?: number; radiusKm?: number }) =>
+    data<{ items: ScheduledItem[]; radiusKm: number; count: number }>(api.get("/deliveries/marketplace", { params })),
+  claim: (id: string) => data<{ deliveryId: string; scheduledFor: string; releaseAt: string }>(api.post(`/deliveries/${id}/claim`)),
+  unclaim: (id: string, reason?: string) => data<{ deliveryId: string; released: boolean }>(api.post(`/deliveries/${id}/unclaim`, reason ? { reason } : {})),
+  myScheduled: () => data<{ items: ScheduledItem[] }>(api.get("/driver/scheduled")),
   cancelDelivery: (id: string, reason: string) =>
     api.post<Envelope<CancelResult>>(`/deliveries/${id}/cancel`, { reason }).then((r) => r.data),
   requestHelp: (id: string, body: { reason: string; details?: string; currentLat?: number; currentLng?: number }) =>

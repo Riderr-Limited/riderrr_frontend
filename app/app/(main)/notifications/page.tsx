@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -9,12 +10,35 @@ import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/app/api";
 import { formatDateTime, timeAgo } from "@/lib/app/format";
 import { notifications } from "@/lib/app/services";
+import { useSession } from "@/lib/app/session";
 import type { AppNotification } from "@/lib/app/types";
 
 const PAGE_SIZE = 20;
+
+/** Where a notification should take the user, from its data (type and job ids). */
+function notificationHref(n: AppNotification, isRider: boolean): string | null {
+  const d = (n.data ?? {}) as Record<string, unknown>;
+  const type = String(d.type ?? d.subType ?? "");
+  const id = (k: string) => (typeof d[k] === "string" && d[k] ? (d[k] as string) : null);
+  if (isRider) {
+    if (type === "document_rejected") return "/app/rider/documents";
+    if (type === "vehicle_rejected" || type === "driver_approved") return type === "driver_approved" ? "/app/rider" : "/app/rider/onboarding";
+    if (type === "reward_earned") return "/app/rider/rewards";
+    if (type.startsWith("scheduled_")) return id("deliveryId") ? `/app/rider/deliveries/${id("deliveryId")}` : "/app/rider/scheduled";
+    if (type.startsWith("shift_") || type === "pause_ended") return "/app/rider";
+    if (id("rideId")) return `/app/rider/rides/${id("rideId")}`;
+    if (id("deliveryId")) return `/app/rider/deliveries/${id("deliveryId")}`;
+    if (id("errandId")) return "/app/rider/jobs?tab=errands";
+    return null;
+  }
+  if (id("deliveryId")) return `/app/deliveries/${id("deliveryId")}`;
+  if (id("errandId")) return "/app/deliveries?tab=errands";
+  return null;
+}
 type Prefs = { push: boolean; email: boolean; sms: boolean };
 
 export default function NotificationsPage() {
+  const isRider = useSession((st) => st.user?.role === "driver");
   const [tab, setTab] = useState<"inbox" | "settings">("inbox");
   const [items, setItems] = useState<AppNotification[] | null>(null);
   const [page, setPage] = useState(1);
@@ -226,7 +250,13 @@ export default function NotificationsPage() {
               <Trash2 aria-hidden className="size-4" />
               Delete
             </Button>
-            <Button onClick={() => setOpen(null)}>Close</Button>
+            {open && notificationHref(open, isRider) ? (
+              <Link href={notificationHref(open, isRider)!} className="dash-btn dash-btn-primary">
+                Open
+              </Link>
+            ) : (
+              <Button onClick={() => setOpen(null)}>Close</Button>
+            )}
           </>
         }
       >
