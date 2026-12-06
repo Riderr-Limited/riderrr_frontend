@@ -488,7 +488,50 @@ export interface Hotspots {
   basedOn?: { historyDays: number; timeWindow: string; dayType: string };
   zones: HotspotZone[];
   suggestions: { zoneId: string; center: { lat: number; lng: number }; distanceKm: number; demandLevel: DemandLevel; estimatedWaitMinutes: number | null; reason: string }[];
+  /** Live delivery requests the rider can accept from the map (newer backends). */
+  requests?: OpenRequests;
 }
+
+/** A paid delivery waiting for a rider, as listed on the hotspots map. */
+export interface OpenRequest {
+  deliveryId: string;
+  referenceId?: string;
+  pickup: { address?: string; lat: number; lng: number };
+  dropoff: { address?: string; lat?: number; lng?: number };
+  item?: { type?: string; description?: string; weight?: number };
+  fare: number;
+  currency?: string;
+  tripDistanceKm: number | null;
+  tripMinutes: number | null;
+  distanceFromYouKm: number;
+  pickupMinutes?: number;
+  customer?: { name?: string; rating?: number } | null;
+  canAccept: boolean;
+  cannotAcceptReason: string | null;
+  accept?: { method: string; url: string };
+}
+
+export interface OpenRequests {
+  radiusKm: number;
+  count: number;
+  canAccept: boolean;
+  blocked: { code: string; message: string } | null;
+  items: OpenRequest[];
+}
+
+/** Short reason a request can't be accepted, plus where the rider fixes it. */
+export const REQUEST_BLOCK: Record<string, { label: string; href?: string }> = {
+  NOT_ONLINE: { label: "Go online to accept jobs", href: "/app/rider" },
+  KYC_REQUIRED: { label: "Finish verification", href: "/app/rider/onboarding" },
+  BANK_ACCOUNT_REQUIRED: { label: "Add your bank account", href: "/app/rider/bank" },
+  COMMISSION_LIMIT_REACHED: { label: "Pay commission owed", href: "/app/rider/commission" },
+  COMPANY_APPROVAL_REQUIRED: { label: "Waiting for your company to approve you" },
+  JOB_LIMIT_REACHED: { label: "You already have 3 jobs" },
+  JOB_TOO_FAR: { label: "Too far from your current jobs" },
+  ACTIVE_JOB: { label: "Finish your ride first" },
+};
+
+export const requestBlockLabel = (code: string | null | undefined) => (code ? (REQUEST_BLOCK[code]?.label ?? "You can't accept jobs right now") : null);
 
 /* -------------------------------------------------------------------------- */
 /*                               Schedule / zones                             */

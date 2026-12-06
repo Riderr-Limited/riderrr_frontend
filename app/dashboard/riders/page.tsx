@@ -281,8 +281,6 @@ export default function RidersPage() {
         plateNumber: formData.plateNumber.toUpperCase(),
       };
 
-      console.log("Sending payload:", payload);
-
       const result = await ApiClient.post(url, payload);
 
       if (!result.success) {

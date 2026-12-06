@@ -51,9 +51,12 @@ export default function TopBar() {
 
   // Set up interval for real-time updates
   useEffect(() => {
-    fetchUnreadCount();
+    const first = setTimeout(fetchUnreadCount, 0);
     const interval = setInterval(fetchUnreadCount, 30000); // Refresh every 30 seconds
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(first);
+      clearInterval(interval);
+    };
   }, [fetchUnreadCount]);
 
   // Handle user logout

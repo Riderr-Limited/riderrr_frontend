@@ -53,8 +53,8 @@ export default function ErrandPage() {
     try {
       const res = await ApiClient.get(ApiClient.buildUrl("/errands?limit=100"));
       if (res.success) setErrands(res.data);
-    } catch (e: any) {
-      setError(e.message || "Failed to load errands");
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : "Failed to load errands");
     } finally {
       setLoading(false);
     }
@@ -79,8 +79,8 @@ export default function ErrandPage() {
       setCancelTarget(null);
       setCancelReason("");
       fetchErrands();
-    } catch (e: any) {
-      setError(e.message || "Failed to cancel errand");
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : "Failed to cancel errand");
     } finally {
       setCancelling(false);
     }

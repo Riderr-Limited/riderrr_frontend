@@ -22,7 +22,7 @@ interface Notification {
   subType?: string;
   read: boolean;
   createdAt: string;
-  data?: any;
+  data?: Record<string, unknown>;
   priority?: string;
   actionUrl?: string;
   actionLabel?: string;

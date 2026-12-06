@@ -41,8 +41,8 @@ export default function VerificationModal({
     
     try {
       await onVerify(code)
-    } catch (err: any) {
-      setError(err.message || 'Verification failed')
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : 'Verification failed')
     }
   }
 
@@ -53,8 +53,8 @@ export default function VerificationModal({
       await onResend()
       setResendSuccess(true)
       setTimeout(() => setResendSuccess(false), 3000)
-    } catch (err: any) {
-      setError(err.message || 'Failed to resend code')
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : 'Failed to resend code')
     } finally {
       setResendLoading(false)
     }
@@ -79,7 +79,7 @@ export default function VerificationModal({
 
           <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
             <p className="text-sm text-blue-800">
-              A verification code has been sent to {driverName}'s email and phone.
+              A verification code has been sent to {driverName}&apos;s email and phone.
               Please ask the driver to check their inbox or enter the code below.
             </p>
           </div>
@@ -163,7 +163,7 @@ export default function VerificationModal({
           <div className="mt-6 pt-6 border-t border-gray-200">
             <p className="text-xs text-gray-500">
               <strong>Note:</strong> The driver can verify their account later by checking their email.
-              They won't be able to accept deliveries until their email is verified.
+              They won&apos;t be able to accept deliveries until their email is verified.
             </p>
           </div>
         </div>

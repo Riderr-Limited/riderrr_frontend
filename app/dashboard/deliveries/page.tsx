@@ -200,17 +200,7 @@ export default function DeliveriesPage() {
   useEffect(() => {
     fetchStats();
     fetchDeliveries();
-
-    // Load Google Maps API
-    if (!window.google) {
-      const script = document.createElement("script");
-      script.src =
-        "https://maps.googleapis.com/maps/api/js?key=" +
-        (process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "") +
-        "&libraries=places";
-      script.async = true;
-      document.head.appendChild(script);
-    }
+    // Google Maps is loaded once by the root layout; MapModal waits for it.
   }, []);
 
   const handleViewDelivery = (delivery: Delivery) => {

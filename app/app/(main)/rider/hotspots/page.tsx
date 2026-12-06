@@ -1,29 +1,50 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { LocateFixed, Navigation, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { LocateFixed, MapPin, Navigation, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/primitives";
 import { Button, Notice, StatusBadge } from "@/components/app/ui";
 import { DEMAND_COLORS, DEMAND_LABELS, HotspotMap } from "@/components/app/rider/HotspotMap";
+import { OpenRequestCard } from "@/components/app/rider/OpenRequestCard";
 import { errorMessage } from "@/lib/app/api";
 import { formatTime } from "@/lib/app/format";
 import { useInterval } from "@/lib/app/hooks";
 import { directionsUrl, getCurrentPosition } from "@/lib/app/maps";
-import { apiCode, riderApi, type DemandLevel, type Hotspots, type PreferredZone } from "@/lib/app/rider-api";
-import { useRider } from "@/lib/app/rider-runtime";
+import {
+  REQUEST_BLOCK,
+  activeJobFromError,
+  activeJobHref,
+  apiCode,
+  capacityFromError,
+  requestBlockLabel,
+  riderApi,
+  type DemandLevel,
+  type Hotspots,
+  type OpenRequest,
+  type PreferredZone,
+} from "@/lib/app/rider-api";
+import { toWorkBlock, useRider } from "@/lib/app/rider-runtime";
 
 const RADII = [5, 10, 15, 25];
 const TONE: Record<DemandLevel, "neutral" | "warning" | "danger"> = { low: "neutral", medium: "warning", high: "danger", very_high: "danger" };
 
 export default function HotspotsPage() {
-  const { location } = useRider();
+  const { location, refreshJobs, noteActiveJob, setOnline, toggling } = useRider();
+  const router = useRouter();
   const [here, setHere] = useState<{ lat: number; lng: number } | null>(location ? { lat: location.lat, lng: location.lng } : null);
-  const [radiusKm, setRadiusKm] = useState(10);
+  // Riders see requests up to 25 km away, so start there.
+  const [radiusKm, setRadiusKm] = useState(25);
   const [data, setData] = useState<Hotspots | null>(null);
   const [preferred, setPreferred] = useState<PreferredZone[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ message: string; needsLocation: boolean } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedRequest, setSelectedRequest] = useState<string | null>(null);
+  const [accepting, setAccepting] = useState<string | null>(null);
+  const cardRefs = useRef(new Map<string, HTMLLIElement>());
 
   const load = useCallback(
     async (silent = false) => {
@@ -45,10 +66,10 @@ export default function HotspotsPage() {
     load();
   }, [load]);
 
-  // Results refresh server-side every minute.
+  // Demand refreshes server-side every minute; live requests come and go faster.
   useInterval(() => {
-    if (document.visibilityState === "visible") load(true);
-  }, 60000);
+    if (document.visibilityState === "visible" && !accepting) load(true);
+  }, 30000);
 
   // Use the live GPS fix when the rider is online, otherwise ask once.
   useEffect(() => {
@@ -72,10 +93,62 @@ export default function HotspotsPage() {
   };
 
   const center = data?.center ?? here;
+  const requests = data?.requests;
+
+  // A pin tap highlights its card and brings it into view.
+  const pickRequest = useCallback((id: string) => {
+    setSelectedRequest(id);
+    cardRefs.current.get(id)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, []);
+
+  const goOnline = async () => {
+    try {
+      await setOnline(true);
+      toast.success("You're online.");
+      load(true);
+    } catch (e) {
+      toast.error(errorMessage(e, "We couldn't put you online."));
+    }
+  };
+
+  /** Same endpoint and errors as an offer pop-up: POST /deliveries/:id/accept. */
+  const acceptRequest = async (r: OpenRequest) => {
+    setAccepting(r.deliveryId);
+    try {
+      await riderApi.acceptDelivery(r.deliveryId);
+      toast.success("Job accepted. Head to the pickup.");
+      await refreshJobs();
+      router.push(`/app/rider/deliveries/${r.deliveryId}`);
+      return;
+    } catch (e) {
+      const code = apiCode(e);
+      const busyWith = activeJobFromError(e);
+      const capacity = capacityFromError(e);
+      if (busyWith) {
+        noteActiveJob(busyWith);
+        toast.error(errorMessage(e), { action: { label: "Open job", onClick: () => router.push(activeJobHref(busyWith)) } });
+      } else if (capacity) {
+        toast.error(capacity.message);
+        refreshJobs();
+      } else if (code === "NOT_OFFERED_YET") {
+        toast.info("This was offered to riders closer by first. It opens to you within a minute if they don't take it.");
+      } else if (code === "SCHEDULED_USE_CLAIM") {
+        toast.error(errorMessage(e), { action: { label: "Scheduled jobs", onClick: () => router.push("/app/rider/scheduled") } });
+      } else if (toWorkBlock(e)) {
+        toast.error(errorMessage(e));
+      } else {
+        toast.error(errorMessage(e, "We couldn't accept this job. It may have been taken."));
+      }
+      setSelectedRequest(null);
+      load(true); // the request may be gone or its status changed
+    } finally {
+      setAccepting(null);
+    }
+  };
 
   return (
     <>
-      <PageHeader title="Hotspots" description="Where orders are likely right now, from the last 4 weeks at this time of day.">
+      <PageHeader title="Hotspots" description="Requests waiting near you, and where orders are likely right now based on the last 4 weeks.">
         <Button variant="secondary" size="sm" onClick={locate}>
           <LocateFixed aria-hidden className="size-3.5" /> My location
         </Button>
@@ -107,6 +180,11 @@ export default function HotspotsPage() {
               {DEMAND_LABELS[lvl]}
             </span>
           ))}
+          {requests && (
+            <span className="inline-flex items-center gap-1">
+              <MapPin aria-hidden className="size-3.5 fill-brand-primary text-white" /> Request
+            </span>
+          )}
           {preferred.length > 0 && (
             <span className="inline-flex items-center gap-1.5">
               <span aria-hidden className="size-2.5 rounded-full border-[1.5px] border-brand-primary" /> Your zones
@@ -133,12 +211,62 @@ export default function HotspotsPage() {
           self={here}
           selected={selected}
           onSelect={setSelected}
+          requests={requests?.items}
+          selectedRequest={selectedRequest}
+          onSelectRequest={pickRequest}
           className="mb-6 h-72 rounded-lg border border-brand-hairline sm:h-96"
         />
       ) : (
         <div className="mb-6 flex h-72 items-center justify-center rounded-lg border border-brand-hairline text-sm text-brand-ink-muted sm:h-96">
           {loading ? <div className="dash-skeleton size-full" /> : "Share your location to see the map."}
         </div>
+      )}
+
+      {requests && (
+        <section className="mb-8" aria-labelledby="requests-heading">
+          <h2 id="requests-heading" className="mb-3 text-sm font-semibold">
+            Requests near you
+            {requests.count > 0 && <span className="ml-1.5 font-normal text-brand-ink-muted">{requests.count}</span>}
+          </h2>
+          {requests.blocked && requests.items.length > 0 && (
+            <Notice tone="info" className="mb-3">
+              {requestBlockLabel(requests.blocked.code)}.{" "}
+              {requests.blocked.code === "NOT_ONLINE" ? (
+                <button type="button" className="font-medium underline" onClick={goOnline} disabled={toggling}>
+                  {toggling ? "Going online…" : "Go online"}
+                </button>
+              ) : REQUEST_BLOCK[requests.blocked.code]?.href ? (
+                <Link href={REQUEST_BLOCK[requests.blocked.code].href!} className="font-medium underline">
+                  Fix this
+                </Link>
+              ) : null}
+            </Notice>
+          )}
+          {requests.items.length === 0 ? (
+            <p className="rounded-lg border border-brand-hairline px-4 py-8 text-center text-sm text-brand-ink-muted">
+              No requests waiting within {requests.radiusKm} km right now. New ones also pop up as offers while you&apos;re online.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {requests.items.map((r) => (
+                <OpenRequestCard
+                  key={r.deliveryId}
+                  ref={(node) => {
+                    if (node) cardRefs.current.set(r.deliveryId, node);
+                    else cardRefs.current.delete(r.deliveryId);
+                  }}
+                  request={r}
+                  selected={selectedRequest === r.deliveryId}
+                  accepting={accepting === r.deliveryId}
+                  disabled={!!accepting}
+                  showReason={!requests.blocked}
+                  onSelect={() => setSelectedRequest(r.deliveryId)}
+                  onAccept={() => acceptRequest(r)}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
       )}
 
       {data && (
@@ -206,8 +334,7 @@ export default function HotspotsPage() {
 
           <p className="mt-4 text-xs text-brand-ink-faint">
             Updated {formatTime(data.generatedAt)}
-            {data.basedOn ? ` · based on ${data.basedOn.historyDays} days of ${data.basedOn.dayType}, ${data.basedOn.timeWindow}` : ""}. Only counts are shown, never customer
-            addresses.
+            {data.basedOn ? ` · based on ${data.basedOn.historyDays} days of ${data.basedOn.dayType}, ${data.basedOn.timeWindow}` : ""}. Demand zones show counts only.
           </p>
         </>
       )}

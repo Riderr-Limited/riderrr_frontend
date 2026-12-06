@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { MapPinOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { loadGoogleMaps, mapsAuthFailed, onMapsAuthFailure } from "@/lib/app/maps";
-import type { DemandLevel, HotspotZone, PreferredZone } from "@/lib/app/rider-api";
+import type { DemandLevel, HotspotZone, OpenRequest, PreferredZone } from "@/lib/app/rider-api";
 
 /** One ramp from calm to busy, readable on the light map style. */
 export const DEMAND_COLORS: Record<DemandLevel, string> = {
@@ -22,6 +22,11 @@ export const DEMAND_LABELS: Record<DemandLevel, string> = {
   very_high: "Very high",
 };
 
+/** Map-pin outline (24×24), tip at (12, 22). */
+const PIN_PATH = "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z";
+const PIN_COLOR = "#1e5fd8";
+const PIN_COLOR_OFF = "#94a3b8";
+
 const MAP_STYLES = [
   { featureType: "poi", stylers: [{ visibility: "off" }] },
   { featureType: "transit", stylers: [{ visibility: "off" }] },
@@ -34,6 +39,9 @@ export function HotspotMap({
   self,
   selected,
   onSelect,
+  requests = [],
+  selectedRequest,
+  onSelectRequest,
   className,
 }: {
   center: { lat: number; lng: number };
@@ -42,12 +50,17 @@ export function HotspotMap({
   self?: { lat: number; lng: number } | null;
   selected?: string | null;
   onSelect?: (id: string) => void;
+  /** Live delivery requests, drawn as pins above the demand zones. */
+  requests?: OpenRequest[];
+  selectedRequest?: string | null;
+  onSelectRequest?: (id: string) => void;
   className?: string;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<any>(null);
   const shapes = useRef<any[]>([]);
   const me = useRef<any>(null);
+  const pins = useRef<any[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "unavailable">("loading");
 
   // A rejected key makes Google paint its own error box; show ours instead.
@@ -141,6 +154,43 @@ export function HotspotMap({
     }
     me.current.setPosition(self);
   }, [state, self?.lat, self?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Request pins: their own layer, so redrawing zones doesn't touch them (and vice versa).
+  useEffect(() => {
+    if (state !== "ready") return;
+    const google = (window as any).google;
+    pins.current.forEach((p) => p.setMap(null));
+    pins.current = requests.map((r) => {
+      const active = selectedRequest === r.deliveryId;
+      const pin = new google.maps.Marker({
+        map: map.current,
+        position: { lat: r.pickup.lat, lng: r.pickup.lng },
+        title: `${r.referenceId ?? "Delivery request"}${r.canAccept ? "" : " (can't accept now)"}`,
+        opacity: r.canAccept ? 1 : 0.55,
+        zIndex: active ? 20 : r.canAccept ? 10 : 8,
+        icon: {
+          path: PIN_PATH,
+          fillColor: r.canAccept ? PIN_COLOR : PIN_COLOR_OFF,
+          fillOpacity: 1,
+          strokeColor: "#ffffff",
+          strokeWeight: active ? 2.5 : 1.5,
+          scale: active ? 1.9 : 1.45,
+          anchor: new google.maps.Point(12, 22),
+        },
+      });
+      if (onSelectRequest) pin.addListener("click", () => onSelectRequest(r.deliveryId));
+      return pin;
+    });
+  }, [state, requests, selectedRequest, onSelectRequest]);
+
+  useEffect(() => () => pins.current.forEach((p) => p.setMap(null)), []);
+
+  // Bring a chosen request into view.
+  useEffect(() => {
+    if (state !== "ready" || !selectedRequest) return;
+    const r = requests.find((x) => x.deliveryId === selectedRequest);
+    if (r) map.current.panTo({ lat: r.pickup.lat, lng: r.pickup.lng });
+  }, [state, selectedRequest, requests]);
 
   // Zoom to a chosen zone.
   useEffect(() => {

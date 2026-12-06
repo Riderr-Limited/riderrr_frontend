@@ -28,7 +28,7 @@ export const TokenUtils = {
   },
 
   // Get user data safely
-  getUser(): any {
+  getUser(): Record<string, unknown> | null {
     if (typeof window === 'undefined') return null;
     try {
       const userStr = localStorage.getItem('user');

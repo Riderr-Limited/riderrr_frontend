@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- generic helpers (debounce, deepClone…) work on any value */
 // libs/utils.ts
 
 /**

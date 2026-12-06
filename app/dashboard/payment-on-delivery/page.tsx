@@ -100,7 +100,7 @@ export default function PaymentOnDeliveryPage() {
 
     switch (order.status) {
       case "POD_REQUESTED": {
-        const isMyOrder = !order.company || order.company === companyId || (order.company as any)?._id === companyId;
+        const isMyOrder = !order.company || order.company === companyId || (order.company as unknown as { _id?: string } | null)?._id === companyId;
         if (!isMyOrder) return null;
         return (
           <>

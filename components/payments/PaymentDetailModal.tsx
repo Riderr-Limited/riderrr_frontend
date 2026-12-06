@@ -39,25 +39,25 @@ function downloadReceipt(p: Payment) {
   const lines = [
     "RIDERRR PAYMENT RECEIPT",
     "========================",
-    `Reference:    ${p.delivery.referenceId}`,
+    `Reference:    ${p.delivery?.referenceId ?? p._id}`,
     `Paystack Ref: ${p.paystackReference}`,
     `Date:         ${fmtDate(p.paidAt)}`,
     "",
     "CUSTOMER",
-    `Name:  ${p.customer.name}`,
-    `Phone: ${p.customer.phone}`,
+    `Name:  ${p.customer?.name ?? "-"}`,
+    `Phone: ${p.customer?.phone ?? "-"}`,
     "",
     "DELIVERY",
-    `Pickup:  ${p.delivery.pickup}`,
-    `Dropoff: ${p.delivery.dropoff}`,
-    `Status:  ${p.delivery.status}`,
+    `Pickup:  ${p.delivery?.pickup ?? "-"}`,
+    `Dropoff: ${p.delivery?.dropoff ?? "-"}`,
+    `Status:  ${p.delivery?.status ?? "-"}`,
     "",
     "PAYMENT BREAKDOWN",
     `Total Amount:  ${fmt(p.amount)}`,
     `Platform Fee:  ${fmt(p.platformFee)}`,
     `Your Earnings: ${fmt(p.companyAmount)}`,
     "",
-    `Settlement:    ${p.escrowStatus.toUpperCase()}`,
+    `Settlement:    ${(p.escrowStatus ?? "-").toUpperCase()}`,
     p.settledAt ? `Settled At:    ${fmtDate(p.settledAt)}` : "",
   ]
     .filter((l) => l !== undefined)
@@ -67,7 +67,7 @@ function downloadReceipt(p: Payment) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `receipt-${p.delivery.referenceId}.txt`;
+  a.download = `receipt-${p.delivery?.referenceId ?? p._id}.txt`;
   a.click();
   URL.revokeObjectURL(url);
 }

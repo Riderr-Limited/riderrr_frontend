@@ -60,8 +60,8 @@ export default function ErrandAssignModal({ errand, onClose, onAssigned }: Props
     try {
       await ApiClient.post(ApiClient.buildUrl(`/errands/${errand._id}/assign`), { driverId });
       onAssigned();
-    } catch (e: any) {
-      setError(e.message || "Failed to assign rider");
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : "Failed to assign rider");
       setAssigning(null);
     }
   };

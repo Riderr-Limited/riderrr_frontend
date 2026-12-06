@@ -36,11 +36,11 @@ export class ApiClient {
     return response.json();
   }
 
-  static async post(url: string, data: any, contentType: string = 'application/json') {
+  static async post(url: string, data: unknown, contentType: string = 'application/json') {
     const response = await fetch(url, {
       method: 'POST',
       headers: this.getHeaders(contentType),
-      body: contentType === 'application/json' ? JSON.stringify(data) : data,
+      body: contentType === 'application/json' ? JSON.stringify(data) : (data as BodyInit),
     });
 
     if (!response.ok) {
@@ -52,7 +52,7 @@ export class ApiClient {
     return response.json();
   }
 
-  static async put(url: string, data: any) {
+  static async put(url: string, data: unknown) {
     const response = await fetch(url, {
       method: 'PUT',
       headers: this.getHeaders(),
@@ -67,7 +67,7 @@ export class ApiClient {
     return response.json();
   }
 
-  static async patch(url: string, data: any) {
+  static async patch(url: string, data: unknown) {
     const response = await fetch(url, {
       method: 'PATCH',
       headers: this.getHeaders(),

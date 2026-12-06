@@ -14,7 +14,7 @@ import type { FareQuote, Place } from "@/lib/app/types";
 import { Button, Notice, Spinner, Stepper } from "../ui";
 import { PlaceInput } from "../PlaceInput";
 import { RouteMap } from "../RouteMap";
-import { apiCode } from "@/lib/app/rider-api";
+import { apiCode, apiErrorBody } from "@/lib/app/rider-api";
 import { startCheckout } from "@/lib/app/checkout";
 
 const STEPS = ["Route", "Details", "Payment"];
@@ -164,6 +164,15 @@ export function DeliveryFlow() {
       return; // leaving for the checkout page
     } catch (e) {
       const code = apiCode(e);
+      // Prices follow road distance and can move between the quote and booking; quote again.
+      const changed = apiErrorBody<{ message?: string; data?: { currentFare?: number } }>(e);
+      if (code === "FARE_CHANGED" || /fare has changed/i.test(changed?.message ?? "")) {
+        const now = changed?.data?.currentFare;
+        setError(`The price changed${now ? ` to ${naira(now)}` : ""}. Check the new price and continue again.`);
+        setSubmitting(false);
+        loadQuote();
+        return;
+      }
       setError(
         code === "INVALID_SCHEDULE_TIME"
           ? errorMessage(e, "Choose a time 30 minutes to 7 days from now.")
