@@ -13,6 +13,8 @@ interface Prediction {
   main: string;
   secondary: string;
   description: string;
+  /** google.maps.places.PlacePrediction, used to fetch the coordinates. */
+  prediction: any;
 }
 
 type Option =
@@ -53,7 +55,8 @@ export function PlaceInput({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mapsReady, setMapsReady] = useState<boolean | null>(null);
-  const services = useRef<{ auto: any; places: any; token: any; google: any } | null>(null);
+  const services = useRef<{ token: any; google: any } | null>(null);
+  const searchSeq = useRef(0);
   const debounce = useRef<number | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -70,12 +73,11 @@ export function PlaceInput({
         setMapsReady(false);
         return;
       }
-      services.current = {
-        google,
-        auto: new google.maps.places.AutocompleteService(),
-        places: new google.maps.places.PlacesService(document.createElement("div")),
-        token: new google.maps.places.AutocompleteSessionToken(),
-      };
+      if (!google.maps.places?.AutocompleteSuggestion) {
+        setMapsReady(false);
+        return;
+      }
+      services.current = { google, token: new google.maps.places.AutocompleteSessionToken() };
       setMapsReady(true);
     });
     return () => {
@@ -91,62 +93,63 @@ export function PlaceInput({
     return () => document.removeEventListener("mousedown", onDown);
   }, []);
 
+  // Places API (New): AutocompleteSuggestion + Place.fetchFields. The legacy
+  // AutocompleteService/PlacesService aren't available to Google projects created after March 2025.
   const search = (query: string) => {
     window.clearTimeout(debounce.current);
+    const seq = ++searchSeq.current;
     if (!query.trim() || !services.current) {
       setPredictions([]);
       return;
     }
-    debounce.current = window.setTimeout(() => {
+    debounce.current = window.setTimeout(async () => {
       const s = services.current!;
-      const request: any = {
-        input: query,
-        componentRestrictions: { country: "ng" },
-        sessionToken: s.token,
-      };
-      if (bias) {
-        request.location = new s.google.maps.LatLng(bias.lat, bias.lng);
-        request.radius = 50000;
-      }
-      s.auto.getPlacePredictions(request, (results: any[] | null, status: string) => {
-        if (status !== "OK" || !results) {
-          setPredictions([]);
-          return;
-        }
+      const request: any = { input: query, includedRegionCodes: ["ng"], sessionToken: s.token };
+      if (bias) request.locationBias = { center: { lat: bias.lat, lng: bias.lng }, radius: 50000 };
+      try {
+        const { suggestions } = await s.google.maps.places.AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
+        if (seq !== searchSeq.current) return; // a newer search is on its way
         setPredictions(
-          results.slice(0, 6).map((r) => ({
-            placeId: r.place_id,
-            main: r.structured_formatting?.main_text ?? r.description,
-            secondary: r.structured_formatting?.secondary_text ?? "",
-            description: r.description,
-          })),
+          (suggestions as any[])
+            .map((x) => x.placePrediction)
+            .filter(Boolean)
+            .slice(0, 6)
+            .map((p) => ({
+              placeId: p.placeId,
+              main: p.mainText?.text ?? p.text?.text ?? "",
+              secondary: p.secondaryText?.text ?? "",
+              description: p.text?.text ?? "",
+              prediction: p,
+            })),
         );
         setActive(0);
-      });
+      } catch {
+        if (seq === searchSeq.current) setPredictions([]);
+      }
     }, 280);
   };
 
-  const pickPrediction = (p: Prediction) => {
+  const pickPrediction = async (p: Prediction) => {
     const s = services.current;
     if (!s) return;
     setBusy(true);
     setError(null);
-    s.places.getDetails(
-      { placeId: p.placeId, fields: ["geometry"], sessionToken: s.token },
-      (place: any, status: string) => {
-        setBusy(false);
-        s.token = new s.google.maps.places.AutocompleteSessionToken();
-        const loc = place?.geometry?.location;
-        if (status !== "OK" || !loc) {
-          setError("We couldn't pin that address. Try a nearby landmark.");
-          return;
-        }
-        const chosen = { address: p.description, lat: loc.lat(), lng: loc.lng() };
-        setText(chosen.address);
-        setOpen(false);
-        onChange(chosen);
-      },
-    );
+    try {
+      const place = p.prediction.toPlace();
+      await place.fetchFields({ fields: ["location"] });
+      const loc = place.location;
+      if (!loc) throw new Error("no location");
+      const chosen = { address: p.description, lat: loc.lat(), lng: loc.lng() };
+      setText(chosen.address);
+      setOpen(false);
+      onChange(chosen);
+    } catch {
+      setError("We couldn't pin that address. Try a nearby landmark.");
+    } finally {
+      // A session ends when a place is fetched; start a new one for the next search.
+      s.token = new s.google.maps.places.AutocompleteSessionToken();
+      setBusy(false);
+    }
   };
 
   const pickCurrentLocation = async () => {
