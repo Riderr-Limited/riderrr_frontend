@@ -4,7 +4,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Clock, LocateFixed, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { distanceKm, getCurrentPosition, loadGoogleMaps, reverseGeocode } from "@/lib/app/maps";
+import { distanceKm, getCurrentPosition, loadGoogleMaps, mapsAuthFailed, onMapsAuthFailure, reverseGeocode } from "@/lib/app/maps";
 import type { Place } from "@/lib/app/types";
 import { Spinner } from "./ui";
 
@@ -83,6 +83,16 @@ export function PlaceInput({
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Google rejected the key or project: typed search won't work, so offer recent places and GPS instead.
+  useEffect(() => {
+    if (mapsAuthFailed()) setMapsReady(false);
+    return onMapsAuthFailure(() => {
+      services.current = null;
+      setPredictions([]);
+      setMapsReady(false);
+    });
   }, []);
 
   useEffect(() => {

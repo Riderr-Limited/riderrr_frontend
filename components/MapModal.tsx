@@ -2,7 +2,7 @@
 
 import { IconX, IconMapPin } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
-import { loadGoogleMaps } from "@/lib/app/maps";
+import { loadGoogleMaps, mapsAuthFailed, onMapsAuthFailure } from "@/lib/app/maps";
 
 interface MapModalProps {
   isOpen: boolean;
@@ -27,13 +27,20 @@ export default function MapModal({
 
   const [mapState, setMapState] = useState<"loading" | "ready" | "unavailable">("loading");
 
+  // A rejected key or project makes Google paint its own error box; show ours instead.
+  useEffect(() => {
+    if (!isOpen) return;
+    // An earlier failure is caught below: loadGoogleMaps() resolves null once Google has refused.
+    return onMapsAuthFailure(() => setMapState("unavailable"));
+  }, [isOpen]);
+
   // Wait for Google Maps (it may still be loading when the modal opens).
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
     loadGoogleMaps().then((google) => {
       if (cancelled || !mapRef.current) return;
-      if (!google) return setMapState("unavailable");
+      if (!google || mapsAuthFailed()) return setMapState("unavailable");
       const map = new google.maps.Map(mapRef.current, {
         center: { lat, lng },
         zoom: 16,
@@ -57,7 +64,7 @@ export default function MapModal({
           anchor: new google.maps.Point(12, 21),
         },
       });
-      setMapState("ready");
+      if (!mapsAuthFailed()) setMapState("ready");
     });
     return () => {
       cancelled = true;
@@ -102,7 +109,7 @@ export default function MapModal({
         <div className="relative h-[60vh] max-h-[500px] min-h-0">
           <div ref={mapRef} className="h-full w-full" />
           {mapState !== "ready" && (
-            <div className="absolute inset-0 flex items-center justify-center bg-brand-canvas-soft">
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-brand-canvas-soft">
               <div className="text-center">
                 <IconMapPin className="mx-auto size-6 text-brand-ink-faint" stroke={1.75} />
                 <p className="mt-2 text-sm text-brand-ink-secondary">{mapState === "loading" ? "Loading map..." : "Map unavailable"}</p>

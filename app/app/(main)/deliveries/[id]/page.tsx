@@ -15,6 +15,7 @@ import { errorMessage } from "@/lib/app/api";
 import { deliveryStatus, formatDateTime, humanize, initials, isPaymentSettled, naira, shortRef } from "@/lib/app/format";
 import { useInterval } from "@/lib/app/hooks";
 import { deliveries } from "@/lib/app/services";
+import { apiCode, apiErrorBody } from "@/lib/app/rider-api";
 import { AlreadyPaidError, PAYMENT_METHOD_LABEL, startCheckout } from "@/lib/app/checkout";
 import type { Delivery } from "@/lib/app/types";
 
@@ -32,7 +33,8 @@ function stepIndex(status: string) {
   return i < 0 ? 0 : i;
 }
 
-const RETRY_SEARCH_MS = 30000;
+// The backend allows one "search again" a minute (429 RETRY_TOO_SOON otherwise).
+const RETRY_SEARCH_MS = 60000;
 
 export default function TrackDeliveryPage() {
   const { id } = useParams<{ id: string }>();
@@ -45,6 +47,9 @@ export default function TrackDeliveryPage() {
   const [paying, setPaying] = useState(false);
   const [attempt, setAttempt] = useState(1);
   const [retrying, setRetrying] = useState(false);
+  // Bumped after a failed search so the timer below runs again.
+  const [retryTick, setRetryTick] = useState(0);
+  const [retryDelay, setRetryDelay] = useState(RETRY_SEARCH_MS);
   const lastStatus = useRef<string | null>(null);
 
   const load = async (spinner = false) => {
@@ -61,6 +66,11 @@ export default function TrackDeliveryPage() {
       }
       if (d) {
         if (lastStatus.current === "created" && d.status === "assigned") toast.success("A rider accepted your delivery.");
+        // The rider cancelled before pickup: the delivery goes back out to other riders at no extra cost.
+        if (lastStatus.current === "assigned" && d.status === "created") {
+          toast.info("Your rider cancelled. Finding you another one.");
+          setAttempt(1);
+        }
         lastStatus.current = d.status;
         setDelivery(d);
         setLoadError(null);
@@ -86,7 +96,7 @@ export default function TrackDeliveryPage() {
   const paid = !!delivery && isPaymentSettled(delivery);
   const scheduled = !!delivery?.schedule?.hold && status === "created";
 
-  // While nobody has accepted, widen the search every 30 seconds, as the app does.
+  // While nobody has accepted, send it out again every minute (best riders first).
   // Not before it's paid (it isn't sent to riders yet) or while it's scheduled (SCHEDULED).
   useEffect(() => {
     if (status !== "created" || !paid || scheduled) return;
@@ -94,15 +104,26 @@ export default function TrackDeliveryPage() {
       setRetrying(true);
       try {
         await deliveries.retrySearch(id);
+        setRetryDelay(RETRY_SEARCH_MS);
         setAttempt((a) => a + 1);
-      } catch {
-        // Next poll will try again.
+      } catch (e) {
+        const code = apiCode(e);
+        if (code === "NOT_SEARCHING" || code === "SCHEDULED" || code === "PAYMENT_REQUIRED") {
+          load(); // a rider took it, or it isn't searching; the page catches up
+        } else {
+          // RETRY_TOO_SOON says when to try; otherwise (network blip) try again in a minute.
+          const after = apiErrorBody<{ retryAfterSeconds?: number }>(e)?.retryAfterSeconds;
+          setRetryDelay(typeof after === "number" && after > 0 ? (after + 1) * 1000 : RETRY_SEARCH_MS);
+          setRetryTick((n) => n + 1);
+        }
       } finally {
         setRetrying(false);
       }
-    }, RETRY_SEARCH_MS);
+    }, retryDelay);
     return () => window.clearTimeout(t);
-  }, [status, attempt, id, paid, scheduled]);
+    // load is recreated each render; the timer only needs to restart when these change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, attempt, retryTick, retryDelay, id, paid, scheduled]);
 
   const pay = async () => {
     setPaying(true);

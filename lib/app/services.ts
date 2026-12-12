@@ -111,7 +111,7 @@ export const deliveries = {
       payment?: { nextAction?: string; reference?: string };
     }>,
   cancel: async (id: string, reason: string) =>
-    (await api.post<Envelope<unknown>>(`/deliveries/${id}/cancel`, { cancelledBy: "customer", reason })).data,
+    (await api.post<Envelope<unknown>>(`/deliveries/${id}/cancel`, { reason })).data,
   retrySearch: async (id: string) => (await api.post(`/deliveries/${id}/retry-search`)).data,
   /** Pickup and drop-off handover codes (only the customer who booked it). */
   codes: async (id: string) => (await api.get<Envelope<DeliveryCodes>>(`/deliveries/${id}/codes`)).data.data,
@@ -123,12 +123,15 @@ export const payments = {
   /** Hosted checkout page (card, bank transfer, OPay, USSD). Send exactly one job id. */
   checkout: async (job: { deliveryId?: string; rideId?: string; errandId?: string }, redirectUrl: string) =>
     (await api.post<Envelope<CheckoutLink>>("/payments/checkout", { ...job, redirectUrl }, { timeout: 60000 })).data.data,
-  status: async (reference: string) =>
-    (
-      await api.get<Envelope<{ status: string; amount: number; paymentMethod?: string; failureReason?: string; deliveryId?: string; rideId?: string; errandId?: string }>>(
-        `/payments/status/${encodeURIComponent(reference)}`,
-      )
-    ).data.data,
+  /** `code`/`message` come beside `data`, e.g. AMOUNT_MISMATCH when less than the fare was paid. */
+  status: async (reference: string) => {
+    const res = (
+      await api.get<
+        Envelope<{ status: string; amount: number; paymentMethod?: string; failureReason?: string; deliveryId?: string; rideId?: string; errandId?: string }> & { code?: string }
+      >(`/payments/status/${encodeURIComponent(reference)}`)
+    ).data;
+    return { ...res.data, code: res.code, message: res.code ? res.message : undefined };
+  },
   initializeTransfer: async (deliveryId: string) =>
     (await api.post<Envelope<TransferInit>>("/payments/initialize", { deliveryId, paymentType: "transfer" })).data,
   verify: async (reference: string) =>

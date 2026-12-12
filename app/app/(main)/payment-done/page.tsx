@@ -19,6 +19,7 @@ type State =
   | { kind: "paid"; amount: number; method?: string }
   | { kind: "failed"; reason?: string }
   | { kind: "pending" }
+  | { kind: "mismatch"; message: string }
   | { kind: "unknown" };
 
 /**
@@ -56,6 +57,8 @@ export default function PaymentDonePage() {
           return;
         }
         if (s.status === "failed") return setState({ kind: "failed", reason: s.failureReason });
+        // Paid less than the fare: Riderr's team follows up; paying again would charge twice.
+        if (s.code === "AMOUNT_MISMATCH") return setState({ kind: "mismatch", message: s.message || "The amount we received doesn't match the fare. Our team will contact you." });
       } catch {
         // keep polling through network blips
       }
@@ -169,6 +172,22 @@ export default function PaymentDonePage() {
               Open the payment page again
             </Button>
             <Link href={returnTo} className="text-sm text-brand-ink-muted hover:text-brand-ink">
+              Back to my booking
+            </Link>
+          </div>
+        </>
+      )}
+
+      {state.kind === "mismatch" && (
+        <>
+          <XCircle aria-hidden className="mx-auto size-9 text-amber-600" />
+          <h1 className="mt-4 text-lg font-semibold">The amount didn&apos;t match</h1>
+          <p className="mt-1 text-sm text-brand-ink-muted">{state.message}</p>
+          <div className="mt-6 flex flex-col gap-2">
+            <Link href="/app/support/chat" className="dash-btn dash-btn-primary">
+              Contact support
+            </Link>
+            <Link href={returnTo} className="dash-btn dash-btn-secondary">
               Back to my booking
             </Link>
           </div>

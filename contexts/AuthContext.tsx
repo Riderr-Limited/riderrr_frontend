@@ -83,7 +83,8 @@ interface AuthContextType {
     otp: string;
     newPassword: string;
   }) => Promise<AuthResponse>;
-  verifyEmail: (token: string) => Promise<void>;
+  /** POST /auth/verify-email with the 6-digit code from the email. */
+  verifyEmail: (email: string, token: string) => Promise<void>;
   updateProfile: (profileData: Partial<User>) => Promise<AuthResponse>;
   changePassword: (
     currentPassword: string,
@@ -274,64 +275,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // Register as rider (driver)
-  const registerAsRider = async (
-    riderData: RegisterData & { companyId: string },
-  ) => {
-    setIsLoading(true);
-    try {
-      const data = await apiRequest<AuthResponse>(
-        "/auth/signup-company-driver",
-        {
-          method: "POST",
-          body: JSON.stringify(riderData),
-        },
-      );
-
-      if (data.success && data.data) {
-        setTokens(data.data.accessToken, data.data.refreshToken);
-        setUser(data.data.user);
-        storeUser(data.data.user);
-      } else {
-        throw new Error(data.message || "Rider registration failed");
-      }
-    } catch (error) {
-      console.error("Rider registration error:", error);
-      throw error;
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Register with company
-  const registerWithCompany = async (
-    companyId: string,
-    userData: RegisterData,
-  ) => {
-    setIsLoading(true);
-    try {
-      const data = await apiRequest<AuthResponse>(
-        `/auth/signup/company/${companyId}`,
-        {
-          method: "POST",
-          body: JSON.stringify(userData),
-        },
-      );
-
-      if (data.success && data.data) {
-        setTokens(data.data.accessToken, data.data.refreshToken);
-        setUser(data.data.user);
-        storeUser(data.data.user);
-      } else {
-        throw new Error(data.message || "Company registration failed");
-      }
-    } catch (error) {
-      console.error("Company registration error:", error);
-      throw error;
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  // Riders join a company through the company portal (POST /company-dashboard/riders);
+  // individual riders sign up in the rider app area (/app/signup/rider).
 
   // Refresh token
   const refreshToken = async (): Promise<boolean> => {
@@ -483,11 +428,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   // Verify email
-  const verifyEmail = async (token: string) => {
+  const verifyEmail = async (email: string, token: string) => {
     try {
-      const data = await apiRequest<AuthResponse>(
-        `/auth/verify-email/${token}`,
-      );
+      const data = await apiRequest<AuthResponse>("/auth/verify-email", {
+        method: "POST",
+        body: JSON.stringify({ email: email.trim().toLowerCase(), token }),
+      });
 
       if (!data.success) {
         throw new Error(data.message || "Email verification failed");

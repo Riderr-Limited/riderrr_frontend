@@ -35,6 +35,7 @@ export function DeliveryFlow() {
   const [scheduleAt, setScheduleAt] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteState, setQuoteState] = useState<"idle" | "loading" | "error">("idle");
+  const [quoteTooClose, setQuoteTooClose] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -71,6 +72,7 @@ export function DeliveryFlow() {
   const loadQuote = async () => {
     if (!pickup || !dropoff) return;
     setQuoteState("loading");
+    setQuoteTooClose(false);
     setQuote(null);
     try {
       const [q, drivers] = await Promise.all([
@@ -91,7 +93,8 @@ export function DeliveryFlow() {
         eta: drivers?.data?.summary?.closestDriver?.eta?.text ?? "",
       });
       setQuoteState("idle");
-    } catch {
+    } catch (e) {
+      setQuoteTooClose(apiCode(e) === "LOCATIONS_TOO_CLOSE");
       setQuoteState("error");
     }
   };
@@ -258,12 +261,19 @@ export function DeliveryFlow() {
                   <Spinner /> Calculating your fare
                 </div>
               ) : quoteState === "error" ? (
-                <div>
-                  <p className="text-sm font-medium text-red-700">Delivery isn&apos;t available for this route yet.</p>
-                  <button type="button" onClick={loadQuote} className="mt-1 text-sm text-brand-primary hover:underline">
-                    Try again
-                  </button>
-                </div>
+                quoteTooClose ? (
+                  <div>
+                    <p className="text-sm font-medium text-red-700">Pickup and drop-off are too close together.</p>
+                    <p className="mt-1 text-[13px] text-brand-ink-muted">They need to be at least 100 m apart. Go back and change one of them.</p>
+                  </div>
+                ) : (
+                  <div>
+                    <p className="text-sm font-medium text-red-700">Delivery isn&apos;t available for this route yet.</p>
+                    <button type="button" onClick={loadQuote} className="mt-1 text-sm text-brand-primary hover:underline">
+                      Try again
+                    </button>
+                  </div>
+                )
               ) : quote ? (
                 <>
                   <p className="text-[13px] text-brand-ink-muted">Estimated fare</p>
