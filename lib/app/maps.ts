@@ -106,9 +106,12 @@ export function getCurrentPosition(timeout = 15000): Promise<Coords> {
 
 export async function reverseGeocode(lat: number, lng: number): Promise<{ address: string; area: string } | null> {
   const google = await loadGoogleMaps();
-  if (!google) return null;
+  if (!google || authFailed) return null;
   return new Promise((resolve) => {
+    // Google may never call back (e.g. the key or project is refused): fall back to coordinates.
+    const giveUp = window.setTimeout(() => resolve(null), 6000);
     new google.maps.Geocoder().geocode({ location: { lat, lng } }, (results: any[], status: string) => {
+      window.clearTimeout(giveUp);
       if (status !== "OK" || !results?.length) return resolve(null);
       const first = results[0];
       const component = (type: string) =>
