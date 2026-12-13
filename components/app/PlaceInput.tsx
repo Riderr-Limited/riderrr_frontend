@@ -33,6 +33,7 @@ export function PlaceInput({
   recent = [],
   allowCurrentLocation = true,
   optional = false,
+  onType,
 }: {
   id?: string;
   label: string;
@@ -44,6 +45,8 @@ export function PlaceInput({
   recent?: Place[];
   allowCurrentLocation?: boolean;
   optional?: boolean;
+  /** Called when the person types, e.g. so a late GPS pre-fill doesn't overwrite their text. */
+  onType?: () => void;
 }) {
   const autoId = useId();
   const inputId = id ?? autoId;
@@ -251,6 +254,7 @@ export function PlaceInput({
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
           onChange={(e) => {
+            onType?.();
             setText(e.target.value);
             setOpen(true);
             setError(null);

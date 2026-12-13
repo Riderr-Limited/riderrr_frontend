@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Bike, CalendarClock, Clock, CreditCard, Navigation, Zap } from "lucide-react";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { cn } from "@/lib/utils";
@@ -55,7 +55,9 @@ export function DeliveryFlow() {
       .catch(() => {});
   }, []);
 
-  // Pre-fill pickup with the current location when the browser already allows it.
+  // Pre-fill pickup with the current location when the browser already allows it,
+  // unless the customer has started typing a pickup by the time GPS and geocoding answer.
+  const pickupTyped = useRef(false);
   useEffect(() => {
     navigator.permissions
       ?.query({ name: "geolocation" as PermissionName })
@@ -64,6 +66,7 @@ export function DeliveryFlow() {
         const pos = await getCurrentPosition();
         setMe({ lat: pos.lat, lng: pos.lng });
         const geo = await reverseGeocode(pos.lat, pos.lng);
+        if (pickupTyped.current) return;
         setPickup((current) => current ?? { address: geo?.address ?? "Current location", lat: pos.lat, lng: pos.lng });
       })
       .catch(() => {});
@@ -208,7 +211,7 @@ export function DeliveryFlow() {
 
         {step === 0 && (
           <div className="space-y-4">
-            <PlaceInput label="Pickup" marker="pickup" value={pickup} onChange={setPickup} placeholder="Where should the rider collect it?" bias={me} recent={recent} />
+            <PlaceInput label="Pickup" marker="pickup" value={pickup} onChange={setPickup} onType={() => (pickupTyped.current = true)} placeholder="Where should the rider collect it?" bias={me} recent={recent} />
             <PlaceInput label="Drop-off" marker="dropoff" value={dropoff} onChange={setDropoff} placeholder="Where is it going?" bias={me ?? pickup} recent={recent} />
           </div>
         )}
