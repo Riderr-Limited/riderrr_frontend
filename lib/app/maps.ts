@@ -4,6 +4,8 @@
 // script tag; this waits for it, or injects one if a page is reached without it.
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { GOOGLE_MAPS_API_KEY } from "./maps-key";
+
 type Google = any;
 
 let loader: Promise<Google | null> | null = null;
@@ -36,14 +38,8 @@ export function loadGoogleMaps(): Promise<Google | null> {
   if (authFailed) return Promise.resolve(null);
   if (w.google?.maps?.places && w.google?.maps?.Map) return Promise.resolve(w.google);
   if (loader) return loader;
-  // No key and no script on the page: don't wait 15 s for something that will never load.
-  if (!process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY && !document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]')) {
-    console.error("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY was not set when this site was built, so maps and address search are off. Add it (Vercel env vars or .env.local) and rebuild.");
-    return Promise.resolve(null);
-  }
-
   loader = new Promise((resolve) => {
-    const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+    const key = GOOGLE_MAPS_API_KEY;
     const existing = document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]');
     if (!existing && key) {
       const script = document.createElement("script");

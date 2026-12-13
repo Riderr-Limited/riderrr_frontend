@@ -4,6 +4,7 @@ import "./globals.css";
 import { ToastProvider } from "@/components/ToastProvider";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { PwaProvider } from "@/components/pwa/PwaProvider";
+import { GOOGLE_MAPS_API_KEY } from "@/lib/app/maps-key";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -71,14 +72,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
-        {/* Only load Google Maps with a key; without one Google draws an error box over every map. */}
-        {process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY && (
-          <script
-            async
-            defer
-            src={`https://maps.googleapis.com/maps/api/js?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}&libraries=places`}
-          ></script>
-        )}
+        <script
+          async
+          defer
+          src={`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_MAPS_API_KEY)}&libraries=places`}
+        ></script>
       </head>
       <body
         className={`${inter.variable} font-sans antialiased`}
