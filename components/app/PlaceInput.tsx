@@ -136,11 +136,20 @@ export function PlaceInput({
             })),
         );
         setActive(0);
-      } catch {
-        if (seq === searchSeq.current) setPredictions([]);
+      } catch (err) {
+        console.error("Google Places search failed:", err);
+        if (seq !== searchSeq.current) return;
+        setPredictions([]);
+        setError("Address search isn't responding. Try again, or use your current location.");
       }
     }, 280);
   };
+
+  // Text typed while Google Maps was still loading: search it as soon as search is ready.
+  useEffect(() => {
+    if (mapsReady && text.trim() && !(value && text === value.address)) search(text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapsReady]);
 
   const pickPrediction = async (p: Prediction) => {
     const s = services.current;

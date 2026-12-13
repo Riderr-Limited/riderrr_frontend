@@ -38,6 +38,7 @@ export function loadGoogleMaps(): Promise<Google | null> {
   if (loader) return loader;
   // No key and no script on the page: don't wait 15 s for something that will never load.
   if (!process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY && !document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]')) {
+    console.error("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY was not set when this site was built, so maps and address search are off. Add it (Vercel env vars or .env.local) and rebuild.");
     return Promise.resolve(null);
   }
 
