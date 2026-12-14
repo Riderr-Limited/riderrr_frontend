@@ -18,6 +18,7 @@ const navItems = [
   { label: 'How it works', id: 'how-it-works' },
   { label: 'FAQs', id: 'faqs' },
   { label: 'About Us', href: '/about' },
+  { label: 'Developers', href: '/developers' },
   { label: 'Contact', id: 'contact' },
 ];
 

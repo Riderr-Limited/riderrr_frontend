@@ -95,6 +95,8 @@ export default function Footer() {
                 { label: "Partner Login", href: "/login" },
                 { label: "Register Riders", href: "#" },
                 { label: "Dashboard", href: "/dashboard" },
+                { label: "Developer Portal", href: "/developers" },
+                { label: "API Docs", href: "/developers/docs" },
               ].map((item) => (
                 <li key={item.label}>
                   <Link
