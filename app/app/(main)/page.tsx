@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Banknote, ClipboardList, MapPin, Package } from "lucide-react";
+import { ArrowRight, /* Banknote, ClipboardList, */ MapPin, Package } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/primitives";
 import { DeliveryList } from "@/components/app/customer/DeliveryList";
 import { useMyDeliveries } from "@/components/app/customer/useMyDeliveries";
@@ -18,18 +18,19 @@ const SERVICES = [
     body: "Upfront fare, a nearby rider and live tracking.",
     icon: Package,
   },
-  {
-    type: "errand",
-    title: "Run an errand",
-    body: "Have a rider buy, collect or drop something off.",
-    icon: ClipboardList,
-  },
-  {
-    type: "pod",
-    title: "Pay on delivery",
-    body: "Order from a merchant and pay when it arrives.",
-    icon: Banknote,
-  },
+  // Errand and pay-on-delivery are disabled for now.
+  // {
+  //   type: "errand",
+  //   title: "Run an errand",
+  //   body: "Have a rider buy, collect or drop something off.",
+  //   icon: ClipboardList,
+  // },
+  // {
+  //   type: "pod",
+  //   title: "Pay on delivery",
+  //   body: "Order from a merchant and pay when it arrives.",
+  //   icon: Banknote,
+  // },
 ] as const;
 
 export default function CustomerHome() {

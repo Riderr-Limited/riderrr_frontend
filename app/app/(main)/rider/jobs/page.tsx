@@ -6,26 +6,28 @@ import { ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/primitives";
 import { ListState } from "@/components/app/ListState";
 import { RiderDeliveryRow } from "@/components/app/rider/RiderDeliveryRow";
-import { RiderErrandList } from "@/components/app/rider/RiderErrandList";
+// Errand and pay-on-delivery are disabled for now.
+// import { RiderErrandList } from "@/components/app/rider/RiderErrandList";
 import { Segmented, StatusBadge } from "@/components/app/ui";
 import { cn } from "@/lib/utils";
-import { formatDateTime, naira, podStatus, rideStatus } from "@/lib/app/format";
-import { useInterval, useQueryParam, useResource } from "@/lib/app/hooks";
+import { formatDateTime, naira, /* podStatus, */ rideStatus } from "@/lib/app/format";
+import { /* useInterval, */ useQueryParam, useResource } from "@/lib/app/hooks";
 import { useRider } from "@/lib/app/rider-runtime";
-import { errands, pod } from "@/lib/app/services";
+// import { errands, pod } from "@/lib/app/services";
 import { RIDE_ACTIVE, riderApi } from "@/lib/app/rider-api";
 import { RouteStops } from "@/components/dashboard/primitives";
 
-type Tab = "deliveries" | "rides" | "errands" | "pod";
+type Tab = "deliveries" | "rides"; // | "errands" | "pod";
 
-const ERRAND_ACTIVE = ["RIDER_ASSIGNED", "ACCEPTED", "IN_PROGRESS", "AT_PICKUP", "AWAITING_CONFIRMATION"];
-const POD_ACTIVE = ["OUT_FOR_DELIVERY", "AWAITING_CUSTOMER"];
-const POD_DONE = ["DELIVERED_PAID", "REJECTED_RETURN", "SETTLED"];
+// const ERRAND_ACTIVE = ["RIDER_ASSIGNED", "ACCEPTED", "IN_PROGRESS", "AT_PICKUP", "AWAITING_CONFIRMATION"];
+// const POD_ACTIVE = ["OUT_FOR_DELIVERY", "AWAITING_CUSTOMER"];
+// const POD_DONE = ["DELIVERED_PAID", "REJECTED_RETURN", "SETTLED"];
 
 export default function RiderJobsPage() {
   const requested = useQueryParam("tab");
   const [chosen, setTab] = useState<Tab | null>(null);
-  const tab: Tab = chosen ?? (requested === "errands" || requested === "pod" || requested === "rides" ? requested : "deliveries");
+  // const tab: Tab = chosen ?? (requested === "errands" || requested === "pod" || requested === "rides" ? requested : "deliveries");
+  const tab: Tab = chosen ?? (requested === "rides" ? requested : "deliveries");
   const [sub, setSub] = useState<"active" | "done">("active");
   const { allDeliveries, deliveriesLoaded, refreshDeliveries } = useRider();
 
@@ -33,14 +35,14 @@ export default function RiderJobsPage() {
     refreshDeliveries();
   }, [refreshDeliveries]);
 
-  const errandsRes = useResource(errands.list, { enabled: tab === "errands" });
-  const podRes = useResource(pod.list, { enabled: tab === "pod" });
+  // const errandsRes = useResource(errands.list, { enabled: tab === "errands" });
+  // const podRes = useResource(pod.list, { enabled: tab === "pod" });
   const ridesRes = useResource(async () => (await riderApi.myRides(1, 50)).data ?? [], { enabled: tab === "rides", pollMs: tab === "rides" ? 20000 : null });
 
-  const hasActiveErrand = (errandsRes.data ?? []).some((e) => ERRAND_ACTIVE.includes(e.status));
-  useInterval(() => {
-    if (document.visibilityState === "visible") errandsRes.reload(true);
-  }, tab === "errands" && hasActiveErrand ? 12000 : null);
+  // const hasActiveErrand = (errandsRes.data ?? []).some((e) => ERRAND_ACTIVE.includes(e.status));
+  // useInterval(() => {
+  //   if (document.visibilityState === "visible") errandsRes.reload(true);
+  // }, tab === "errands" && hasActiveErrand ? 12000 : null);
 
   const changeTab = (t: Tab) => {
     setTab(t);
@@ -52,12 +54,12 @@ export default function RiderJobsPage() {
     sub === "active" ? ["created", "assigned", "picked_up", "rescue_requested"].includes(d.status) : ["delivered", "completed", "cancelled"].includes(d.status),
   );
   const rideList = (ridesRes.data ?? []).filter((r) => (sub === "active" ? RIDE_ACTIVE.includes(r.status) : !RIDE_ACTIVE.includes(r.status)));
-  const errandList = (errandsRes.data ?? []).filter((e) => (sub === "active" ? ERRAND_ACTIVE.includes(e.status) : !ERRAND_ACTIVE.includes(e.status)));
-  const podList = (podRes.data ?? []).filter((o) => (sub === "active" ? POD_ACTIVE.includes(o.status) : POD_DONE.includes(o.status)));
+  // const errandList = (errandsRes.data ?? []).filter((e) => (sub === "active" ? ERRAND_ACTIVE.includes(e.status) : !ERRAND_ACTIVE.includes(e.status)));
+  // const podList = (podRes.data ?? []).filter((o) => (sub === "active" ? POD_ACTIVE.includes(o.status) : POD_DONE.includes(o.status)));
 
   return (
     <>
-      <PageHeader title="Jobs" description="Deliveries, rides, errands and pay-on-delivery orders assigned to you." />
+      <PageHeader title="Jobs" description="Deliveries and rides assigned to you." />
       <Segmented
         label="Job type"
         value={tab}
@@ -66,8 +68,8 @@ export default function RiderJobsPage() {
         options={[
           { value: "deliveries", label: "Deliveries" },
           { value: "rides", label: "Rides" },
-          { value: "errands", label: "Errands" },
-          { value: "pod", label: "Pay on delivery" },
+          // { value: "errands", label: "Errands" },
+          // { value: "pod", label: "Pay on delivery" },
         ]}
       />
 
@@ -141,6 +143,7 @@ export default function RiderJobsPage() {
         </ListState>
       )}
 
+      {/* Errand and pay-on-delivery lists are disabled for now.
       {tab === "errands" && (
         <ListState
           loading={errandsRes.loading && !errandsRes.data}
@@ -184,6 +187,7 @@ export default function RiderJobsPage() {
           </ul>
         </ListState>
       )}
+      */}
     </>
   );
 }
