@@ -3,8 +3,8 @@
 import { motion } from "motion/react";
 import Link from "next/link";
 import { Bike, Building2, Package, Store, Truck, UserCog } from "lucide-react";
-import Navbar from "@/components/navbar";
-import Footer from "@/components/layout/Footer";
+import SiteNavbar from "@/components/layout/SiteNavbar";
+import SiteFooter from "@/components/layout/SiteFooter";
 
 // Content follows the RIDERR company description (December 2026).
 
@@ -58,10 +58,10 @@ const fade = {
 export default function AboutPage() {
   return (
     <div>
-      <Navbar />
+      <SiteNavbar />
 
       {/* Hero */}
-      <section className="pt-40 pb-20 bg-brand-canvas-soft">
+      <section className="pt-40 pb-20 bg-rb-blue-soft">
         <div className="max-w-4xl mx-auto px-6 text-center">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
             <p className="mb-4 text-sm font-semibold text-brand-primary">About RIDERR</p>
@@ -94,7 +94,7 @@ export default function AboutPage() {
               </p>
             </div>
           </motion.div>
-          <motion.div {...fade} className="rounded-xl border border-brand-hairline bg-brand-canvas-soft p-7">
+          <motion.div {...fade} className="rounded-xl border border-brand-hairline bg-rb-blue-soft p-7">
             <h3 className="font-semibold text-brand-ink">The problems we set out to fix</h3>
             <ul className="mt-4 space-y-3">
               {problems.map((p) => (
@@ -109,7 +109,7 @@ export default function AboutPage() {
       </section>
 
       {/* Mission & Vision */}
-      <section className="py-20 bg-brand-canvas-soft">
+      <section className="py-20 bg-rb-blue-soft">
         <div className="max-w-6xl mx-auto px-6 grid md:grid-cols-2 gap-6">
           {[
             {
@@ -162,7 +162,7 @@ export default function AboutPage() {
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {team.map((m) => (
               <li key={m.name} className="flex items-center gap-4 rounded-xl border border-brand-hairline p-5">
-                <span aria-hidden className="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-secondary text-sm font-semibold text-white">
+                <span aria-hidden className="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-rb-blue text-sm font-semibold text-white">
                   {initials(m.name)}
                 </span>
                 <div className="min-w-0">
@@ -176,7 +176,7 @@ export default function AboutPage() {
       </section>
 
       {/* Roadmap */}
-      <section className="py-20 bg-brand-canvas-soft">
+      <section className="py-20 bg-rb-blue-soft">
         <div className="max-w-4xl mx-auto px-6">
           <motion.div {...fade} className="text-center mb-10">
             <h2 className="text-3xl md:text-4xl font-bold tracking-[-0.02em] text-brand-ink">What we&apos;re working on</h2>
@@ -199,18 +199,18 @@ export default function AboutPage() {
       </section>
 
       {/* CTA — the page's single dark band */}
-      <section className="py-24 bg-brand-secondary text-white">
+      <section className="py-24 bg-rb-blue text-white">
         <div className="max-w-4xl mx-auto px-6 text-center">
           <motion.div {...fade}>
             <h2 className="text-4xl md:text-5xl font-bold tracking-[-0.02em] mb-5">Join the RIDERR network</h2>
-            <p className="text-lg text-white/70 mb-9 leading-relaxed">
+            <p className="text-lg text-white/90 mb-9 leading-relaxed">
               Send packages, deliver and earn, bring your logistics company on board, or connect your online shop.
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
-              <Link href="/signup" className="px-7 py-3.5 bg-white text-brand-ink font-semibold rounded-full hover:bg-white/90 transition-colors">
+              <Link href="/signup" className="px-7 py-3.5 bg-white text-rb-blue font-semibold rounded-xl hover:bg-rb-yellow hover:text-rb-ink transition-colors">
                 Create a free account
               </Link>
-              <Link href="/#contact" className="px-7 py-3.5 border border-white/30 text-white font-semibold rounded-full hover:bg-white/10 transition-colors">
+              <Link href="/#contact" className="px-7 py-3.5 border border-white/30 text-white font-semibold rounded-xl hover:bg-white/10 transition-colors">
                 Contact us
               </Link>
             </div>
@@ -218,7 +218,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <Footer />
+      <SiteFooter />
     </div>
   );
 }

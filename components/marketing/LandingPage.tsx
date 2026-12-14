@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Check, ChevronDown, type LucideIcon } from "lucide-react";
-import Navbar from "@/components/navbar";
-import Footer from "@/components/layout/Footer";
+import SiteNavbar from "@/components/layout/SiteNavbar";
+import SiteFooter from "@/components/layout/SiteFooter";
 import { SITE_URL } from "@/lib/site";
 import { PhoneShot, StoreBadges, type AppScreen } from "@/components/marketing/AppVisuals";
 import { cn } from "@/lib/utils";
@@ -49,10 +49,10 @@ export function LandingPage({ page }: { page: Landing }) {
   return (
     <div>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs) }} />
-      <Navbar />
+      <SiteNavbar />
 
       {/* Hero */}
-      <section className="bg-brand-canvas-soft pt-36 pb-20">
+      <section className="bg-rb-blue-soft pt-36 pb-20">
         <div
           className={cn(
             "mx-auto px-6",
@@ -79,7 +79,7 @@ export function LandingPage({ page }: { page: Landing }) {
           <div className={cn("mt-9 flex flex-col gap-3 sm:flex-row", !page.screen && "justify-center")}>
             <Link
               href={page.primary.href}
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-primary px-7 py-3.5 font-semibold text-white transition-colors hover:bg-brand-primary-active"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-primary px-7 py-3.5 font-semibold text-white transition-colors hover:bg-brand-primary-active"
             >
               {page.primary.label}
               <ArrowRight aria-hidden className="size-5" />
@@ -87,7 +87,7 @@ export function LandingPage({ page }: { page: Landing }) {
             {page.secondary && (
               <Link
                 href={page.secondary.href}
-                className="inline-flex items-center justify-center rounded-full border border-brand-hairline bg-white px-7 py-3.5 font-semibold text-brand-ink shadow-soft transition-colors hover:border-brand-primary/40"
+                className="inline-flex items-center justify-center rounded-xl border border-brand-hairline bg-white px-7 py-3.5 font-semibold text-brand-ink shadow-soft transition-colors hover:border-brand-primary/40"
               >
                 {page.secondary.label}
               </Link>
@@ -120,7 +120,7 @@ export function LandingPage({ page }: { page: Landing }) {
       </section>
 
       {/* Steps + what you need */}
-      <section className="bg-brand-canvas-soft py-20">
+      <section className="bg-rb-blue-soft py-20">
         <div className="mx-auto grid max-w-6xl gap-10 px-6 lg:grid-cols-[1.4fr_1fr]">
           <div>
             <h2 className="text-3xl font-bold tracking-[-0.02em] text-brand-ink md:text-4xl">{page.stepsTitle}</h2>
@@ -150,7 +150,7 @@ export function LandingPage({ page }: { page: Landing }) {
             </ul>
             <Link
               href={page.primary.href}
-              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand-primary px-6 py-3 font-semibold text-white transition-colors hover:bg-brand-primary-active"
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-6 py-3 font-semibold text-white transition-colors hover:bg-brand-primary-active"
             >
               {page.primary.label}
             </Link>
@@ -164,7 +164,7 @@ export function LandingPage({ page }: { page: Landing }) {
           <h2 className="mb-8 text-center text-3xl font-bold tracking-[-0.02em] text-brand-ink md:text-4xl">Common questions</h2>
           <div className="space-y-3">
             {page.faqs.map((f) => (
-              <details key={f.q} className="group rounded-xl border border-brand-hairline bg-brand-canvas-soft">
+              <details key={f.q} className="group rounded-xl border border-brand-hairline bg-rb-blue-soft">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-5 font-semibold text-brand-ink [&::-webkit-details-marker]:hidden">
                   {f.q}
                   <ChevronDown aria-hidden className="size-5 shrink-0 text-brand-primary transition-transform group-open:rotate-180" />
@@ -188,13 +188,13 @@ export function LandingPage({ page }: { page: Landing }) {
       </section>
 
       {/* Closing CTA */}
-      <section className="bg-brand-secondary py-20 text-white">
+      <section className="bg-rb-blue py-20 text-white">
         <div className="mx-auto max-w-3xl px-6 text-center">
           <h2 className="text-3xl font-bold tracking-[-0.02em] md:text-4xl">{page.closing.title}</h2>
-          <p className="mt-4 text-lg leading-relaxed text-white/70">{page.closing.text}</p>
+          <p className="mt-4 text-lg leading-relaxed text-white/90">{page.closing.text}</p>
           <Link
             href={page.primary.href}
-            className="mt-8 inline-flex items-center gap-2 rounded-full bg-white px-7 py-3.5 font-semibold text-brand-ink transition-colors hover:bg-white/90"
+            className="mt-8 inline-flex items-center gap-2 rounded-xl bg-white px-7 py-3.5 font-semibold text-rb-blue transition-colors hover:bg-rb-yellow hover:text-rb-ink"
           >
             {page.primary.label}
             <ArrowRight aria-hidden className="size-5" />
@@ -225,7 +225,7 @@ export function LandingPage({ page }: { page: Landing }) {
         </div>
       </section>
 
-      <Footer />
+      <SiteFooter />
     </div>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import SiteNavbar from "@/components/layout/SiteNavbar";
+import SiteFooter from "@/components/layout/SiteFooter";
 import { useState } from "react";
 import { COMPANY_ADDRESS, COMPANY_NAME, SUPPORT_PHONE } from "@/lib/site";
 
@@ -194,8 +196,9 @@ function DeletionForm() {
 export default function AccountDeletion() {
   return (
     <div className="min-h-screen bg-gray-50">
+      <SiteNavbar />
       {/* Hero */}
-      <div className="bg-gradient-to-br from-[#1E5FD8] to-[#1a4fb8] text-white py-16 px-6">
+      <div className="bg-gradient-to-br from-[#1E5FD8] to-[#1a4fb8] text-white pt-32 pb-16 px-6">
         <div className="max-w-4xl mx-auto">
           <Link
             href="/"
@@ -281,6 +284,7 @@ export default function AccountDeletion() {
           </main>
         </div>
       </div>
+      <SiteFooter />
     </div>
   );
 }

@@ -1,16 +1,13 @@
 // app/page.tsx
 import type { Metadata } from "next";
-import { AccountTypes } from "@/components/AccountTypes";
-import HowItWorks from "@/components/HowItWorks";
-import { FAQ } from "@/components/FAQ";
-import { Features } from "@/components/Features";
-import ForOrganizations from "@/components/ForOrganizations";
-import HeroSectionOne from "@/components/hero-section-demo-1";
-import CallToAction from "@/components/layout/CallToAction";
-import ContactUs from "@/components/layout/ContactUs";
-import Footer from "@/components/layout/Footer";
-import Navbar from "@/components/navbar";
-import { ForRiders } from "@/components/ForRiders";
+import SiteNavbar from "@/components/layout/SiteNavbar";
+import Hero from "@/components/home/Hero";
+import StatsSection from "@/components/home/StatsSection";
+import WhoItsFor from "@/components/home/WhoItsFor";
+import Pricing from "@/components/home/Pricing";
+import Testimonials from "@/components/home/Testimonials";
+import HomeFAQ from "@/components/home/HomeFAQ";
+import SiteFooter from "@/components/layout/SiteFooter";
 import { COMPANY_NAME, CONTACT_EMAIL, CONTACT_PHONES, SITE_URL, SUPPORT_PHONE, WHATSAPP_DELIVERY } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -54,19 +51,18 @@ const structuredData = [
 
 export default function Landing() {
   return (
-    <div>
+    <div className="bg-white font-sans">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
-      <Navbar />
-      <HeroSectionOne />
-      <AccountTypes />
-      <HowItWorks />
-      <Features />
-      <ForRiders />
-      <ForOrganizations />
-      <FAQ />
-      <CallToAction />
-      <ContactUs />
-      <Footer />
+      <SiteNavbar />
+      <main>
+        <Hero />
+        <StatsSection />
+        <WhoItsFor />
+        <Pricing />
+        <Testimonials />
+        <HomeFAQ />
+      </main>
+      <SiteFooter />
     </div>
   );
 }
