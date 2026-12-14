@@ -69,10 +69,12 @@ export interface MerchantAccount {
   keys: Keys;
   webhooks: Webhooks;
   pickupLocations: PickupLocation[];
-  /** The merchant's payment gateway connection (how Riderr's fee is paid). Older backends leave it out. */
-  settlement?: SettlementState;
-  /** Riderr agreed to bill this merchant: live orders may go without a split payment. */
-  allowBilled?: boolean;
+  /** How the merchant pays Riderr (set by Riderr). Older backends leave these out. */
+  billingMode?: BillingMode;
+  billingPeriod?: BillingPeriod;
+  paymentTermsDays?: number;
+  /** The merchant's own commission, added on top of Riderr's fee in quotes. */
+  commission?: Commission;
   creditLimit: number;
   createdAt: string;
   /** Only on GET /merchant/account. */
@@ -184,6 +186,8 @@ export interface Delivery {
   } | null;
   cancellation: { by: "merchant" | "riderr"; reason: string | null; fee: number } | null;
   quoteId: string | null;
+  /** The merchant's commission on this delivery (naira), from the quote. Older deliveries leave it out. */
+  merchantCommission?: number;
   timeline: {
     createdAt: string | null;
     assignedAt: string | null;
@@ -214,6 +218,8 @@ export interface QuoteInput {
   pickupLocationId?: string;
   dropoff: { address: string; lat?: number; lng?: number };
   item?: { type?: ItemType; weight?: number };
+  /** Overrides the saved commission for this quote only. */
+  commission?: Commission;
 }
 
 export interface Quote {
@@ -222,8 +228,13 @@ export interface Quote {
   fee: {
     amount: number;
     currency: string;
-    breakdown: { baseFare: number; distanceFare: number; weightFare: number; itemSurcharge: number };
+    breakdown: { baseFare: number; distanceFare: number; weightFare: number; itemSurcharge: number; minimumApplied?: boolean };
   };
+  /** The merchant's commission; the merchant keeps it. */
+  merchantCommission?: Commission & { amount: number };
+  /** fee.amount + merchantCommission.amount: the delivery line at checkout. */
+  shopperTotal?: number;
+  pricingMethod?: string;
   distanceKm: number;
   estimatedDurationMin: number;
   pickup: { pickupLocationId: string | null; name: string | null; address: string; lat: number; lng: number };
@@ -234,33 +245,111 @@ export interface Quote {
   deliveryId: string | null;
   createdAt: string;
   dropoffGeocoded?: { formattedAddress: string };
-  /** How the shop's checkout must split the payment. null until a gateway is connected. */
-  settlement?: QuoteSettlement | null;
 }
 
-export type QuoteSettlement =
-  | {
-      gateway: "paystack";
-      subaccount: string;
-      riderrAmount: number;
-      riderrAmountKobo: number;
-      bearer: string;
-      note: string;
-    }
-  | {
-      gateway: "flutterwave";
-      subaccounts: { id: string; transaction_charge_type: string; transaction_charge: number }[];
-      riderrAmount: number;
-      note: string;
-    };
+/* ------------------------- Pricing and commission ------------------------- */
+
+export type CommissionType = "none" | "fixed" | "percent";
+
+/** fixed: naira per delivery. percent: % of Riderr's fee. */
+export interface Commission {
+  type: CommissionType;
+  value: number;
+}
+
+/** GET /merchant/pricing: the rates merchant deliveries are priced with. */
+export interface MerchantRates {
+  method: string;
+  baseFare: number;
+  pricePerKm: number;
+  minimumFare: number;
+  pricePerKg: number;
+  freeWeightKg: number;
+  itemSurcharges: Partial<Record<ItemType, number>>;
+  distanceMultiplier: number;
+  minDistanceMeters: number;
+  maxDistanceKm: number;
+  roundTo: number;
+  averageSpeedKmh: number;
+  updatedAt: string | null;
+}
+
+/* ------------------------------ Billing ----------------------------- */
+
+export type BillingMode = "prepaid" | "postpaid";
+export type BillingPeriod = "weekly" | "monthly";
+
+export interface PostpaidSummary {
+  period: BillingPeriod;
+  paymentTermsDays: number;
+  currentPeriod: { charges: number; deliveries: number; invoiceOn: string };
+  invoicesDue: number;
+  overdue: number;
+  openInvoices: number;
+}
 
 export interface Billing {
+  /** Older backends leave it out: treat as prepaid. */
+  mode?: BillingMode;
+  /** Everything not yet paid. Negative = credit in the merchant's favour. */
   owed: number;
+  /** Prepaid: money paid in and not yet used (−owed). */
+  balance?: number;
+  /** Prepaid: what new deliveries can still use. null for postpaid. */
+  available?: number | null;
   currency: string;
   totals: { deliveryFees: number; deliveriesCharged: number; cancellationFees: number; settled: number; adjustments: number };
   inProgress: { orders: number; fees: number };
   creditLimit: number;
   creditAvailable: number | null;
+  postpaid?: PostpaidSummary;
+}
+
+export type InvoiceStatus = "open" | "overdue" | "paid";
+
+export interface Invoice {
+  id: string;
+  number: string;
+  periodStart: string;
+  /** The period ends just before this moment. */
+  periodEnd: string;
+  issuedAt: string;
+  dueDate: string;
+  totals: { deliveries: number; deliveryFees: number; cancellationFees: number; adjustments: number };
+  total: number;
+  amountPaid: number;
+  amountDue: number;
+  status: InvoiceStatus;
+  paidAt: string | null;
+  currency: string;
+}
+
+export interface InvoiceDetail extends Invoice {
+  charges: LedgerEntry[];
+}
+
+export type PaymentStatus = "pending" | "successful" | "failed" | "expired";
+
+/** An online payment to Riderr (Flutterwave checkout). */
+export interface MerchantPayment {
+  id: string;
+  reference: string;
+  amount: number;
+  currency: string;
+  status: PaymentStatus;
+  /** Only while pending, so the merchant can go back and finish. */
+  checkoutUrl: string | null;
+  channel: string | null;
+  paidAt: string | null;
+  failureReason: string | null;
+  createdAt: string;
+}
+
+/** POST /merchant/billing/payments: one of amount / invoiceId / nothing (pay all owed). */
+export interface PaymentRequest {
+  amount?: number;
+  invoiceId?: string;
+  redirectUrl?: string;
 }
 
 export type LedgerType = "delivery_fee" | "cancellation_fee" | "settlement" | "adjustment";
@@ -285,58 +374,9 @@ export interface Pagination {
   page: number;
   limit: number;
   pages: number;
-  /** GET /merchant/settlements only: the sum of expectedFee over the filter. */
-  totalFees?: number;
 }
 
 export interface Paged<T> {
   items: T[];
   pagination: Pagination;
-}
-
-/* ----------------------------- Settlement ---------------------------- */
-
-export type Gateway = "paystack" | "flutterwave";
-
-/** The split-payment setup: Riderr's subaccount on the shop's own gateway. No keys. */
-export interface SettlementState {
-  connected: boolean;
-  gateway: Gateway | null;
-  subaccountCode: string | null;
-  connectedAt: string | null;
-}
-
-export interface RiderrBank {
-  bankName: string | null;
-  bankCode: string | null;
-  accountName: string | null;
-  accountNumber: string | null;
-}
-
-/** GET/PUT/DELETE /merchant/settlement */
-export interface SettlementInfo extends SettlementState {
-  riderrBank: RiderrBank;
-}
-
-export interface SettlementSetup {
-  gateway: Gateway;
-  subaccountCode: string;
-}
-
-export type SettlementStatus = "pending" | "settled" | "written_off";
-
-export interface SettlementRecord {
-  id: string;
-  deliveryId: string | null;
-  referenceId: string | null;
-  merchantOrderRef: string | null;
-  gateway: Gateway;
-  paymentReference: string | null;
-  expectedFee: number;
-  status: SettlementStatus;
-  overdue: boolean;
-  settledAt: string | null;
-  bankReference: string | null;
-  note: string | null;
-  createdAt: string;
 }

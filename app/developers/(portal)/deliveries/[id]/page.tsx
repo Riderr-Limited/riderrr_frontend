@@ -110,7 +110,13 @@ export default function DeliveryDetailPage() {
             <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-brand-hairline pt-4 text-sm sm:grid-cols-3">
               <Info label="Distance">{d.estimatedDistanceKm != null ? `${d.estimatedDistanceKm} km` : "—"}</Info>
               <Info label="Estimated time">{d.estimatedDurationMin != null ? `${d.estimatedDurationMin} min` : "—"}</Info>
-              <Info label="Fee">{d.fee.amount != null ? naira(d.fee.amount) : "—"}</Info>
+              <Info label="Riderr fee">{d.fee.amount != null ? naira(d.fee.amount) : "—"}</Info>
+              {d.merchantCommission != null && (
+                <>
+                  <Info label="Your commission">{naira(d.merchantCommission)}</Info>
+                  <Info label="Shopper paid">{d.fee.amount != null ? naira(d.fee.amount + d.merchantCommission) : "—"}</Info>
+                </>
+              )}
             </dl>
           </Card>
 

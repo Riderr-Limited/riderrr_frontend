@@ -16,7 +16,6 @@ import {
   Menu,
   Package,
   Receipt,
-  Wallet,
   Webhook,
   WifiOff,
   X,
@@ -27,7 +26,9 @@ import { useOnlineStatus } from "@/lib/app/hooks";
 import { initials } from "@/lib/app/format";
 import { usePortalAccount } from "@/lib/portal/account";
 import { usePortalSession } from "@/lib/portal/session";
-import { needsGateway } from "@/lib/portal/format";
+import { billingModeOf, naira, prepaidAvailable } from "@/lib/portal/format";
+import { useLoad } from "@/lib/portal/hooks";
+import { getBilling } from "@/lib/portal/services";
 import type { Mode } from "@/lib/portal/types";
 
 type NavItem = { href: string; label: string; icon: LucideIcon; exact?: boolean };
@@ -39,7 +40,6 @@ const NAV: NavItem[] = [
   { href: "/developers/webhooks", label: "Webhooks", icon: Webhook },
   { href: "/developers/pickup-locations", label: "Pickup locations", icon: MapPin },
   { href: "/developers/fee-calculator", label: "Fee calculator", icon: Calculator },
-  { href: "/developers/settlement", label: "Settlement", icon: Wallet },
   { href: "/developers/billing", label: "Billing", icon: Receipt },
   { href: "/developers/business", label: "Business details", icon: Building2 },
 ];
@@ -56,7 +56,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-white text-brand-ink">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-brand-hairline bg-white lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-brand-hairline bg-white lg:flex print:hidden">
         <Sidebar path={path} />
       </aside>
 
@@ -77,8 +77,8 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <div className="lg:ml-60">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-brand-hairline bg-white/95 px-4 backdrop-blur md:px-8">
+      <div className="lg:ml-60 print:ml-0">
+        <header className="sticky top-0 z-20 flex h-14 print:hidden items-center justify-between gap-3 border-b border-brand-hairline bg-white/95 px-4 backdrop-blur md:px-8">
           <div className="flex min-w-0 items-center gap-2">
             <button type="button" className="dash-icon-btn lg:hidden" onClick={() => setDrawer(true)} aria-label="Open menu">
               <Menu className="size-[18px]" />
@@ -103,20 +103,20 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {mode === "test" && (
-          <div className="flex items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-800">
+          <div className="flex items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-800 print:hidden">
             <FlaskConical aria-hidden className="size-3.5" />
             Test mode: test data only. No real riders, no SMS, no charges.
           </div>
         )}
 
         {!online && (
-          <div role="status" className="flex items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-[13px] text-amber-800">
+          <div role="status" className="flex items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-[13px] text-amber-800 print:hidden">
             <WifiOff aria-hidden className="size-4" />
             You&apos;re offline. Changes will fail until your connection is back.
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-16 md:px-8 md:pt-8">
+        <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-16 md:px-8 md:pt-8 print:max-w-none print:p-0">
           <AccountBanners />
           {children}
         </main>
@@ -243,9 +243,12 @@ export function ModeSwitch() {
 function AccountBanners() {
   const { account, emailVerified, mode } = usePortalAccount();
   const path = usePathname() ?? "";
+  const live = !!account?.liveEnabled && mode === "live";
+  // What blocks new live orders: an overdue invoice (postpaid) or an empty wallet (prepaid).
+  // The billing screens show this themselves.
+  const onBilling = path.startsWith("/developers/billing");
+  const billing = useLoad(() => getBilling(), [account?.id, live], { enabled: live && !onBilling, pollMs: 120000 });
   if (!account) return null;
-  // The Settlement screen shows these itself, next to the form.
-  const onSettlement = path.startsWith("/developers/settlement");
 
   const banners: { tone: "warning" | "danger" | "info"; body: React.ReactNode; key: string }[] = [];
 
@@ -289,15 +292,29 @@ function AccountBanners() {
     });
   }
 
-  if (!onSettlement && mode === "live" && account.liveEnabled && needsGateway(account)) {
+  const b = live && !onBilling ? billing.data : null;
+  if (b && billingModeOf(b) === "postpaid" && (b.postpaid?.overdue ?? 0) > 0) {
     banners.push({
-      key: "gateway",
+      key: "billing",
+      tone: "danger",
+      body: (
+        <>
+          Your invoice is overdue ({naira(b.postpaid?.overdue)}). New deliveries are paused until it&apos;s paid.{" "}
+          <Link href="/developers/billing" className="font-medium underline">
+            Pay now
+          </Link>
+        </>
+      ),
+    });
+  } else if (b && billingModeOf(b) === "prepaid" && prepaidAvailable(b) <= 0) {
+    banners.push({
+      key: "billing",
       tone: "warning",
       body: (
         <>
-          Live orders are refused until you set up split payments.{" "}
-          <Link href="/developers/settlement" className="font-medium underline">
-            Set it up
+          Your wallet is empty, so new live deliveries are refused.{" "}
+          <Link href="/developers/billing" className="font-medium underline">
+            Top up
           </Link>
         </>
       ),
@@ -306,7 +323,7 @@ function AccountBanners() {
 
   if (!banners.length) return null;
   return (
-    <div className="mb-6 space-y-2">
+    <div className="mb-6 space-y-2 print:hidden">
       {banners.map((b) => (
         <div
           key={b.key}

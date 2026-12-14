@@ -9,16 +9,17 @@ import { Card, PageHeader } from "@/components/portal/kit";
 import { DeliveryTable } from "@/components/portal/DeliveryTable";
 import { useLoad } from "@/lib/portal/hooks";
 import { usePortalAccount } from "@/lib/portal/account";
-import { CONNECT_GATEWAY_STEP, ONBOARDING, gatewayName, maskedKey } from "@/lib/portal/format";
-import { listDeliveries } from "@/lib/portal/services";
-import type { MerchantAccount, OnboardingStep } from "@/lib/portal/types";
+import { ONBOARDING, billingModeOf, lagosDate, maskedKey, naira, prepaidAvailable } from "@/lib/portal/format";
+import { getBilling, listDeliveries } from "@/lib/portal/services";
+import type { Billing } from "@/lib/portal/types";
 
 export default function PortalHomePage() {
   const { account, mode } = usePortalAccount();
   const recent = useLoad(() => listDeliveries(mode, { limit: 5 }), [mode]);
+  const billing = useLoad(() => getBilling(), [account?.id], { enabled: !!account?.liveEnabled });
 
   if (!account) return null;
-  const steps = checklist(account);
+  const steps = account.onboarding?.steps ?? [];
   const next = steps.find((s) => !s.done)?.step ?? null;
   const doneCount = steps.filter((s) => s.done).length;
 
@@ -44,7 +45,7 @@ export default function PortalHomePage() {
           </div>
           <ol className="divide-y divide-brand-hairline">
             {steps.map(({ step, done }) => {
-              const info = step === "connect_gateway" ? CONNECT_GATEWAY_STEP : ONBOARDING[step];
+              const info = ONBOARDING[step];
               const current = step === next;
               const waiting = step === "riderr_approval" && !done;
               return (
@@ -110,18 +111,7 @@ export default function PortalHomePage() {
             ["Default", account.pickupLocations.find((l) => l.isDefault)?.name ?? "None yet"],
           ]}
         />
-        <SummaryCard
-          icon={Wallet}
-          title="Settlement"
-          href="/developers/settlement"
-          lines={[
-            [
-              "Gateway",
-              account.settlement?.connected ? gatewayName(account.settlement.gateway) : "Not set up",
-            ],
-            ["Fees", account.settlement?.connected ? "Split at checkout" : account.allowBilled ? "Billed by Riderr" : "Set up to go live"],
-          ]}
-        />
+        <SummaryCard icon={Wallet} title="Billing" href="/developers/billing" lines={billingLines(account.liveEnabled, account.billingMode, billing.data)} />
       </div>
 
       <div className="mb-3 flex items-center justify-between gap-3">
@@ -158,19 +148,24 @@ export default function PortalHomePage() {
   );
 }
 
-type Step = { step: OnboardingStep | "connect_gateway"; done: boolean };
-
-/**
- * The backend's checklist, plus "Set up split payments" (before the live key)
- * for merchants who pay Riderr by split, i.e. not billed by Riderr.
- */
-function checklist(account: MerchantAccount): Step[] {
-  const steps: Step[] = [...(account.onboarding?.steps ?? [])];
-  if (!steps.length || !account.settlement || account.allowBilled) return steps;
-  const gateway: Step = { step: "connect_gateway", done: account.settlement.connected };
-  const at = steps.findIndex((s) => s.step === "create_live_key");
-  steps.splice(at === -1 ? steps.length : at, 0, gateway);
-  return steps;
+/** Two lines for the Billing card: the wallet (prepaid) or what's owed and the next invoice (postpaid). */
+function billingLines(liveEnabled: boolean, accountMode: string | undefined, b: Billing | null): [string, string][] {
+  const mode = b ? billingModeOf(b) : accountMode === "postpaid" ? "postpaid" : "prepaid";
+  const plan: [string, string] = ["Plan", mode === "postpaid" ? "Postpaid" : "Prepaid"];
+  if (!liveEnabled) return [plan, ["Starts", "After approval"]];
+  if (!b) return [plan, ["Balance", "…"]];
+  if (mode === "postpaid") {
+    const p = b.postpaid;
+    if (p && p.overdue > 0) return [["Overdue (postpaid)", naira(p.overdue)], ["Pay", "Now, to keep sending"]];
+    return [
+      ["Unpaid (postpaid)", naira(Math.max(0, b.owed))],
+      ["Next invoice", p?.currentPeriod.invoiceOn ? lagosDate(p.currentPeriod.invoiceOn, false) : "—"],
+    ];
+  }
+  return [
+    ["Wallet (prepaid)", naira(b.balance ?? -b.owed)],
+    ["Available", naira(Math.max(0, prepaidAvailable(b)))],
+  ];
 }
 
 function SummaryCard({

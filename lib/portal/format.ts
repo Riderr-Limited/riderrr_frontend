@@ -1,13 +1,15 @@
-import type { Tone } from "@/lib/app/format";
+import { naira, type Tone } from "@/lib/app/format";
 import type {
+  Billing,
+  Commission,
   DeliveryStatus,
   EventStatus,
-  Gateway,
+  Invoice,
+  InvoiceStatus,
   LedgerType,
   MaskedKey,
-  MerchantAccount,
   OnboardingStep,
-  SettlementStatus,
+  PaymentStatus,
   WebhookEvent,
 } from "./types";
 
@@ -84,32 +86,69 @@ export const LEDGER_TYPE: Record<LedgerType, { label: string; tone: Tone }> = {
   adjustment: { label: "Adjustment", tone: "info" },
 };
 
-export const SETTLEMENT_STATUS: Record<SettlementStatus, { label: string; tone: Tone }> = {
-  pending: { label: "Paid by split, waiting for Riderr to confirm", tone: "info" },
-  settled: { label: "Confirmed", tone: "success" },
-  written_off: { label: "Not received: added to your bill", tone: "danger" },
+export const INVOICE_STATUS: Record<InvoiceStatus, { label: string; tone: Tone }> = {
+  open: { label: "Open", tone: "info" },
+  overdue: { label: "Overdue", tone: "danger" },
+  paid: { label: "Paid", tone: "success" },
 };
 
-export const GATEWAY_NAME: Record<Gateway, string> = { paystack: "Paystack", flutterwave: "Flutterwave" };
-
-export function gatewayName(g: string | null | undefined) {
-  return g ? (GATEWAY_NAME[g as Gateway] ?? g) : "";
-}
-
-/** Riderr's subaccount code on the shop's gateway, as the backend checks it. */
-export const SUBACCOUNT_CODE = /^[A-Za-z0-9_-]{3,60}$/;
-
-/** Home shows "Set up split payments" until it's done, unless Riderr bills the merchant. */
-export function needsGateway(account: Pick<MerchantAccount, "settlement" | "allowBilled">) {
-  return !!account.settlement && !account.settlement.connected && !account.allowBilled;
-}
-
-export const CONNECT_GATEWAY_STEP = {
-  title: "Set up split payments",
-  body: "Add Riderr's bank account as a subaccount on your Paystack or Flutterwave, so each payment sends the delivery fee straight to Riderr. Live orders are refused until it's set up.",
-  href: "/developers/settlement",
-  cta: "Set up",
+export const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: Tone }> = {
+  pending: { label: "Not finished", tone: "warning" },
+  successful: { label: "Received", tone: "success" },
+  failed: { label: "Failed", tone: "danger" },
+  expired: { label: "Expired", tone: "neutral" },
 };
+
+/** Online payments to Riderr, as the backend allows them. */
+export const MIN_PAYMENT = 100;
+export const MAX_PAYMENT = 10_000_000;
+
+/** Billing days run in Lagos time. */
+export function lagosDate(value?: string | null, withYear = true): string {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-NG", {
+    timeZone: "Africa/Lagos",
+    day: "numeric",
+    month: "short",
+    ...(withYear ? { year: "numeric" } : {}),
+  });
+}
+
+/** "1 Nov – 30 Nov 2026": periodEnd is the first moment after the period. */
+export function invoicePeriod(inv: Pick<Invoice, "periodStart" | "periodEnd">): string {
+  const last = new Date(new Date(inv.periodEnd).getTime() - 1).toISOString();
+  return `${lagosDate(inv.periodStart, false)} – ${lagosDate(last)}`;
+}
+
+/** Same rule as the backend (services/partner/pricing.service.js commissionFor). */
+export function commissionAmount(c: Commission | null | undefined, fee: number): number {
+  if (!c || c.type === "none") return 0;
+  const v = Number(c.value) || 0;
+  return c.type === "fixed" ? v : Math.round((fee * v) / 100);
+}
+
+export function describeCommission(c: Commission | null | undefined): string {
+  if (!c || c.type === "none" || !c.value) return "None";
+  return c.type === "fixed" ? `${naira(c.value)} per delivery` : `${c.value}% of Riderr's fee`;
+}
+
+/** Prepaid unless the backend says postpaid (older backends don't say). */
+export function billingModeOf(b: Pick<Billing, "mode"> | null | undefined) {
+  return b?.mode === "postpaid" ? "postpaid" : "prepaid";
+}
+
+/** The sum a prepaid merchant can still spend: `available`, else the balance. */
+export function prepaidAvailable(b: Billing): number {
+  return b.available ?? b.balance ?? -b.owed;
+}
+
+/** A typical fee, for the low-balance warning: the merchant's own average, else a floor. */
+export function typicalFee(b: Billing, minimumFare?: number | null): number {
+  const avg = b.totals.deliveriesCharged > 0 ? b.totals.deliveryFees / b.totals.deliveriesCharged : 0;
+  return Math.max(avg, minimumFare ?? 0, 1000);
+}
 
 export const ONBOARDING: Record<OnboardingStep, { title: string; body: string; href?: string; cta?: string }> = {
   verify_email: {

@@ -38,7 +38,7 @@ export function DeliveryTable({
               <th className={th}>Status</th>
               <th className={th}>Recipient</th>
               {!compact && <th className={th}>Drop-off</th>}
-              <th className={cn(th, "text-right")}>Fee</th>
+              <th className={cn(th, "text-right")}>Riderr fee</th>
               {!compact && <th className={th}>Rider</th>}
               <th className={th}>Created</th>
             </tr>
@@ -71,7 +71,12 @@ export function DeliveryTable({
                       <span className="line-clamp-2 text-brand-ink-secondary">{d.dropoff?.address || "—"}</span>
                     </td>
                   )}
-                  <td className={cn(td, "text-right tabular-nums")}>{d.fee?.amount != null ? naira(d.fee.amount) : "—"}</td>
+                  <td className={cn(td, "text-right tabular-nums")}>
+                    {d.fee?.amount != null ? naira(d.fee.amount) : "—"}
+                    {!compact && (d.merchantCommission ?? 0) > 0 && (
+                      <span className="block text-xs text-brand-ink-muted">+ {naira(d.merchantCommission)} yours</span>
+                    )}
+                  </td>
                   {!compact && <td className={td}>{d.rider?.name || <span className="text-brand-ink-faint">—</span>}</td>}
                   <td className={cn(td, "whitespace-nowrap text-brand-ink-muted")}>{formatDateTime(d.timeline?.createdAt ?? undefined)}</td>
                 </tr>

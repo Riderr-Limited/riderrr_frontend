@@ -5,26 +5,30 @@ import { portalApi, toPortalError } from "./api";
 import type {
   AccountUpdate,
   Billing,
+  Commission,
   Delivery,
   DeliveryCodes,
   DeliveryStatus,
   EventStatus,
+  Invoice,
+  InvoiceDetail,
+  InvoiceStatus,
   Keys,
   LedgerEntry,
   LedgerType,
   LocationInput,
   MerchantAccount,
+  MerchantPayment,
+  MerchantRates,
   Mode,
   NewKey,
   Paged,
   Pagination,
+  PaymentRequest,
+  PaymentStatus,
   PickupLocation,
   Quote,
   QuoteInput,
-  SettlementInfo,
-  SettlementRecord,
-  SettlementSetup,
-  SettlementStatus,
   WebhookEvent,
   WebhookSetResult,
   WebhookTestResult,
@@ -170,6 +174,12 @@ export const cancelDelivery = (mode: Mode, id: string, reason: string) =>
 
 export const createQuote = (input: QuoteInput) => call<Quote>(() => portalApi.post("/merchant/quotes", input));
 
+export const getRates = () => call<MerchantRates>(() => portalApi.get("/merchant/pricing"));
+
+export const getCommission = () => call<Commission>(() => portalApi.get("/merchant/commission"));
+
+export const saveCommission = (input: Commission) => call<Commission>(() => portalApi.put("/merchant/commission", input));
+
 /* ------------------------------ Billing ----------------------------- */
 
 export const getBilling = () => call<Billing>(() => portalApi.get("/merchant/billing"));
@@ -183,23 +193,30 @@ export const listLedger = (filters: { type?: LedgerType[]; from?: string; to?: s
     limit: filters.limit,
   });
 
-/* ----------------------------- Settlement --------------------------- */
+/* ----------------------------- Invoices ---------------------------- */
 
-export const getSettlement = () => call<SettlementInfo>(() => portalApi.get("/merchant/settlement"));
-
-export const saveSettlement = (input: SettlementSetup) =>
-  call<SettlementInfo>(() => portalApi.put("/merchant/settlement", input));
-
-export const removeSettlement = () => call<SettlementInfo>(() => portalApi.delete("/merchant/settlement"));
-
-export const listSettlements = (
-  filters: { status?: SettlementStatus[]; reference?: string; from?: string; to?: string; page?: number; limit?: number } = {},
-) =>
-  paged<SettlementRecord>("/merchant/settlements", {
+export const listInvoices = (filters: { status?: InvoiceStatus[]; page?: number; limit?: number } = {}) =>
+  paged<Invoice>("/merchant/billing/invoices", {
     status: filters.status?.length ? filters.status.join(",") : undefined,
-    reference: filters.reference?.trim(),
-    from: dayStart(filters.from),
-    to: dayEnd(filters.to),
+    page: filters.page,
+    limit: filters.limit,
+  });
+
+export const getInvoice = (id: string) => call<InvoiceDetail>(() => portalApi.get(`/merchant/billing/invoices/${enc(id)}`));
+
+/* ------------------------- Paying online --------------------------- */
+
+/** Opens a Flutterwave checkout. Send the merchant to `checkoutUrl`. */
+export const startPayment = (input: PaymentRequest) =>
+  call<MerchantPayment>(() => portalApi.post("/merchant/billing/payments", input));
+
+/** Asks Flutterwave first while the payment is pending. */
+export const getPayment = (reference: string) =>
+  call<{ payment: MerchantPayment; billing: Billing }>(() => portalApi.get(`/merchant/billing/payments/${enc(reference)}`));
+
+export const listPayments = (filters: { status?: PaymentStatus[]; page?: number; limit?: number } = {}) =>
+  paged<MerchantPayment>("/merchant/billing/payments", {
+    status: filters.status?.length ? filters.status.join(",") : undefined,
     page: filters.page,
     limit: filters.limit,
   });
