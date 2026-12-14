@@ -2,23 +2,24 @@
 
 import Link from "next/link";
 import React from "react";
-import { ArrowRight, BookOpen, Check, Clock, KeyRound, MapPin, Webhook } from "lucide-react";
+import { ArrowRight, BookOpen, Check, Clock, KeyRound, MapPin, Wallet, Webhook } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/app/ui";
 import { Card, PageHeader } from "@/components/portal/kit";
 import { DeliveryTable } from "@/components/portal/DeliveryTable";
 import { useLoad } from "@/lib/portal/hooks";
 import { usePortalAccount } from "@/lib/portal/account";
-import { ONBOARDING, maskedKey } from "@/lib/portal/format";
+import { CONNECT_GATEWAY_STEP, ONBOARDING, gatewayName, maskedKey } from "@/lib/portal/format";
 import { listDeliveries } from "@/lib/portal/services";
+import type { MerchantAccount, OnboardingStep } from "@/lib/portal/types";
 
 export default function PortalHomePage() {
   const { account, mode } = usePortalAccount();
   const recent = useLoad(() => listDeliveries(mode, { limit: 5 }), [mode]);
 
   if (!account) return null;
-  const steps = account.onboarding?.steps ?? [];
-  const next = account.onboarding?.nextStep ?? null;
+  const steps = checklist(account);
+  const next = steps.find((s) => !s.done)?.step ?? null;
   const doneCount = steps.filter((s) => s.done).length;
 
   return (
@@ -43,7 +44,7 @@ export default function PortalHomePage() {
           </div>
           <ol className="divide-y divide-brand-hairline">
             {steps.map(({ step, done }) => {
-              const info = ONBOARDING[step];
+              const info = step === "connect_gateway" ? CONNECT_GATEWAY_STEP : ONBOARDING[step];
               const current = step === next;
               const waiting = step === "riderr_approval" && !done;
               return (
@@ -81,7 +82,7 @@ export default function PortalHomePage() {
         </Card>
       )}
 
-      <div className="mb-8 grid gap-4 md:grid-cols-3">
+      <div className="mb-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
           icon={KeyRound}
           title="API keys"
@@ -107,6 +108,20 @@ export default function PortalHomePage() {
           lines={[
             ["Locations", String(account.pickupLocations.length)],
             ["Default", account.pickupLocations.find((l) => l.isDefault)?.name ?? "None yet"],
+          ]}
+        />
+        <SummaryCard
+          icon={Wallet}
+          title="Settlement"
+          href="/developers/settlement"
+          lines={[
+            [
+              "Gateway",
+              account.settlement?.connected
+                ? `${gatewayName(account.settlement.gateway)} ••••${account.settlement.keyLast4 ?? ""}`
+                : "Not connected",
+            ],
+            ["Fees", account.settlement?.connected ? "Split at checkout" : account.allowBilled ? "Billed by Riderr" : "Connect to go live"],
           ]}
         />
       </div>
@@ -143,6 +158,21 @@ export default function PortalHomePage() {
       </Card>
     </>
   );
+}
+
+type Step = { step: OnboardingStep | "connect_gateway"; done: boolean };
+
+/**
+ * The backend's checklist, plus "Connect your payment gateway" (before the live key)
+ * for merchants who pay Riderr by split, i.e. not billed by Riderr.
+ */
+function checklist(account: MerchantAccount): Step[] {
+  const steps: Step[] = [...(account.onboarding?.steps ?? [])];
+  if (!steps.length || !account.settlement || account.allowBilled) return steps;
+  const gateway: Step = { step: "connect_gateway", done: account.settlement.connected };
+  const at = steps.findIndex((s) => s.step === "create_live_key");
+  steps.splice(at === -1 ? steps.length : at, 0, gateway);
+  return steps;
 }
 
 function SummaryCard({

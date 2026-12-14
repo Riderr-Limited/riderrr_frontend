@@ -1,5 +1,15 @@
 import type { Tone } from "@/lib/app/format";
-import type { DeliveryStatus, EventStatus, LedgerType, MaskedKey, OnboardingStep, WebhookEvent } from "./types";
+import type {
+  DeliveryStatus,
+  EventStatus,
+  Gateway,
+  LedgerType,
+  MaskedKey,
+  MerchantAccount,
+  OnboardingStep,
+  SettlementStatus,
+  WebhookEvent,
+} from "./types";
 
 export { naira, formatDate, formatDateTime, timeAgo } from "@/lib/app/format";
 
@@ -72,6 +82,38 @@ export const LEDGER_TYPE: Record<LedgerType, { label: string; tone: Tone }> = {
   cancellation_fee: { label: "Cancellation fee", tone: "warning" },
   settlement: { label: "Payment", tone: "success" },
   adjustment: { label: "Adjustment", tone: "info" },
+};
+
+export const SETTLEMENT_STATUS: Record<SettlementStatus, { label: string; tone: Tone }> = {
+  verified: { label: "Paid, on its way to Riderr", tone: "info" },
+  unconfirmed: { label: "Paid, split to be confirmed at settlement", tone: "info" },
+  settled: { label: "Settled", tone: "success" },
+  written_off: { label: "Resolved by Riderr", tone: "neutral" },
+};
+
+export const GATEWAY_NAME: Record<Gateway, string> = { paystack: "Paystack", flutterwave: "Flutterwave" };
+
+export function gatewayName(g: string | null | undefined) {
+  return g ? (GATEWAY_NAME[g as Gateway] ?? g) : "";
+}
+
+/** Which kind of key this looks like, by its prefix (as the backend checks it). */
+export function gatewayKeyMode(gateway: Gateway, key: string): "live" | "test" | null {
+  const k = key.trim();
+  if (gateway === "paystack") return k.startsWith("sk_live_") ? "live" : k.startsWith("sk_test_") ? "test" : null;
+  return /^FLWSECK_TEST-/.test(k) ? "test" : /^FLWSECK-/.test(k) ? "live" : null;
+}
+
+/** Home shows a "Connect your payment gateway" step until it's connected, unless Riderr bills the merchant. */
+export function needsGateway(account: Pick<MerchantAccount, "settlement" | "allowBilled">) {
+  return !!account.settlement && !account.settlement.connected && !account.allowBilled;
+}
+
+export const CONNECT_GATEWAY_STEP = {
+  title: "Connect your payment gateway",
+  body: "Riderr's delivery fee is split from your shopper's payment on your own Paystack or Flutterwave account. Live orders are refused until it's connected.",
+  href: "/developers/settlement",
+  cta: "Connect gateway",
 };
 
 export const ONBOARDING: Record<OnboardingStep, { title: string; body: string; href?: string; cta?: string }> = {

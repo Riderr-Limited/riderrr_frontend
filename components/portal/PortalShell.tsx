@@ -16,6 +16,7 @@ import {
   Menu,
   Package,
   Receipt,
+  Wallet,
   Webhook,
   WifiOff,
   X,
@@ -26,6 +27,7 @@ import { useOnlineStatus } from "@/lib/app/hooks";
 import { initials } from "@/lib/app/format";
 import { usePortalAccount } from "@/lib/portal/account";
 import { usePortalSession } from "@/lib/portal/session";
+import { needsGateway } from "@/lib/portal/format";
 import type { Mode } from "@/lib/portal/types";
 
 type NavItem = { href: string; label: string; icon: LucideIcon; exact?: boolean };
@@ -37,6 +39,7 @@ const NAV: NavItem[] = [
   { href: "/developers/webhooks", label: "Webhooks", icon: Webhook },
   { href: "/developers/pickup-locations", label: "Pickup locations", icon: MapPin },
   { href: "/developers/fee-calculator", label: "Fee calculator", icon: Calculator },
+  { href: "/developers/settlement", label: "Settlement", icon: Wallet },
   { href: "/developers/billing", label: "Billing", icon: Receipt },
   { href: "/developers/business", label: "Business details", icon: Building2 },
 ];
@@ -238,8 +241,11 @@ export function ModeSwitch() {
 }
 
 function AccountBanners() {
-  const { account, emailVerified } = usePortalAccount();
+  const { account, emailVerified, mode } = usePortalAccount();
+  const path = usePathname() ?? "";
   if (!account) return null;
+  // The Settlement screen shows these itself, next to the form.
+  const onSettlement = path.startsWith("/developers/settlement");
 
   const banners: { tone: "warning" | "danger" | "info"; body: React.ReactNode; key: string }[] = [];
 
@@ -278,6 +284,34 @@ function AccountBanners() {
         <>
           API access suspended{account.suspendedReason ? `: ${account.suspendedReason}` : "."} Contact Riderr. Deliveries already
           sent continue.
+        </>
+      ),
+    });
+  }
+
+  if (!onSettlement && account.settlement?.connected && account.settlement.lastError) {
+    banners.push({
+      key: "gateway-error",
+      tone: "danger",
+      body: (
+        <>
+          Your payment gateway needs attention: {account.settlement.lastError.replace(/[.\s]+$/, "")}.{" "}
+          <Link href="/developers/settlement" className="font-medium underline">
+            Open Settlement
+          </Link>
+        </>
+      ),
+    });
+  } else if (!onSettlement && mode === "live" && account.liveEnabled && needsGateway(account)) {
+    banners.push({
+      key: "gateway",
+      tone: "warning",
+      body: (
+        <>
+          Live orders are refused until you connect your payment gateway.{" "}
+          <Link href="/developers/settlement" className="font-medium underline">
+            Connect it
+          </Link>
         </>
       ),
     });

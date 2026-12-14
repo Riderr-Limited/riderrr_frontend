@@ -18,9 +18,14 @@ import type {
   NewKey,
   Paged,
   Pagination,
+  PaymentCheck,
   PickupLocation,
   Quote,
   QuoteInput,
+  SettlementConnect,
+  SettlementInfo,
+  SettlementRecord,
+  SettlementStatus,
   WebhookEvent,
   WebhookSetResult,
   WebhookTestResult,
@@ -175,6 +180,34 @@ export const listLedger = (filters: { type?: LedgerType[]; from?: string; to?: s
     type: filters.type?.length ? filters.type.join(",") : undefined,
     from: dayStart(filters.from),
     to: dayEnd(filters.to),
+    page: filters.page,
+    limit: filters.limit,
+  });
+
+/* ----------------------------- Settlement --------------------------- */
+
+export const getSettlement = () => call<SettlementInfo>(() => portalApi.get("/merchant/settlement"));
+
+/** The secret key goes to the backend only; it's never returned or kept in the browser. */
+export const connectSettlement = (input: SettlementConnect) =>
+  call<SettlementInfo>(() => portalApi.put("/merchant/settlement", input, { timeout: 60000 }));
+
+export const disconnectSettlement = () => call<SettlementInfo>(() => portalApi.delete("/merchant/settlement"));
+
+export const checkSettlementPayment = (reference: string, fee?: number | null) =>
+  call<PaymentCheck>(() =>
+    portalApi.get("/merchant/settlement/check", {
+      params: clean({ reference: reference.trim(), fee: fee ?? undefined }),
+      timeout: 60000,
+    }),
+  );
+
+export const listSettlements = (
+  filters: { status?: SettlementStatus[]; reference?: string; page?: number; limit?: number } = {},
+) =>
+  paged<SettlementRecord>("/merchant/settlements", {
+    status: filters.status?.length ? filters.status.join(",") : undefined,
+    reference: filters.reference?.trim(),
     page: filters.page,
     limit: filters.limit,
   });

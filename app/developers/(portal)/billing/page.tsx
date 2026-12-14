@@ -34,7 +34,15 @@ export default function BillingPage() {
     <>
       <PageHeader
         title="Billing"
-        description="You collect the delivery fee from your shoppers with the rest of the order, and pay Riderr afterwards. Billing covers live deliveries only."
+        description={
+          <>
+            Your statement for live deliveries. Fees paid by split on your gateway show as a fee and a matching payment, so they don&apos;t add to
+            what you owe. Fees Riderr bills you for are paid here.{" "}
+            <Link href="/developers/settlement" className="font-medium text-brand-primary hover:underline">
+              Settlement
+            </Link>
+          </>
+        }
       />
 
       {!account?.liveEnabled && (
@@ -69,10 +77,20 @@ export default function BillingPage() {
           ) : (
             <div className="dash-skeleton mt-2 h-9 w-32" />
           )}
-          <p className="mt-2 text-sm text-brand-ink-muted">
-            To pay, transfer to Riderr&apos;s account and send us the reference. Riderr records the payment and your balance goes down.
-          </p>
-          {PAYMENT_DETAILS && <p className="mt-2 text-sm whitespace-pre-line text-brand-ink-secondary">{PAYMENT_DETAILS}</p>}
+          {b && b.owed < 0 ? (
+            <p className="mt-2 text-sm text-brand-ink-muted">
+              For example the rest of a split-paid fee after a cancellation. Riderr pays it back to you.
+            </p>
+          ) : account?.allowBilled || (b && b.owed > 0) ? (
+            <>
+              <p className="mt-2 text-sm text-brand-ink-muted">
+                To pay, transfer to Riderr&apos;s account and send us the reference. Riderr records the payment and your balance goes down.
+              </p>
+              {PAYMENT_DETAILS && <p className="mt-2 text-sm whitespace-pre-line text-brand-ink-secondary">{PAYMENT_DETAILS}</p>}
+            </>
+          ) : (
+            <p className="mt-2 text-sm text-brand-ink-muted">Your delivery fees are paid by split at checkout, so there&apos;s nothing to pay here.</p>
+          )}
         </Card>
         <Card>
           <p className="text-xs text-brand-ink-muted">In progress</p>

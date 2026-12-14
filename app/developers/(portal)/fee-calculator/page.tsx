@@ -165,6 +165,24 @@ export default function FeeCalculatorPage() {
                 <p className="mt-4 text-xs text-brand-ink-muted">
                   At checkout, your server gets this from <code className="font-mono">POST /quotes</code>, and the fee is locked for 24 hours.
                 </p>
+                {quote.settlement && (
+                  <div className="mt-4 border-t border-brand-hairline pt-4 text-sm" data-testid="quote-split">
+                    <p className="font-medium">How your checkout splits the payment</p>
+                    <p className="mt-1 text-brand-ink-muted">
+                      {quote.settlement.gateway === "paystack" ? (
+                        <>
+                          Paystack: <code className="font-mono text-xs">subaccount</code> {quote.settlement.subaccount},{" "}
+                          <code className="font-mono text-xs">transaction_charge</code> = order total in kobo −{" "}
+                          {quote.settlement.riderrAmountKobo.toLocaleString()}, <code className="font-mono text-xs">bearer</code>{" "}
+                          {quote.settlement.bearer}.
+                        </>
+                      ) : (
+                        <>Flutterwave: pass the quote&apos;s <code className="font-mono text-xs">subaccounts</code> exactly as given.</>
+                      )}{" "}
+                      Riderr gets {naira(quote.settlement.riderrAmount)}.
+                    </p>
+                  </div>
+                )}
               </Card>
             ) : (
               <Card className="text-sm text-brand-ink-muted">Choose a drop-off address and press Calculate fee.</Card>
