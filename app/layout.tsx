@@ -5,6 +5,7 @@ import { ToastProvider } from "@/components/ToastProvider";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { PwaProvider } from "@/components/pwa/PwaProvider";
 import { GOOGLE_MAPS_API_KEY } from "@/lib/app/maps-key";
+import { COMPANY_NAME } from "@/lib/site";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -20,7 +21,7 @@ export const viewport: Viewport = {
 };
 
 const DESCRIPTION =
-  "Riderr is a Nigerian last-mile delivery platform, built in Kano. Send packages and errands with upfront prices and live tracking, deliver and earn as a rider, run your logistics company from one dashboard, or connect your online shop with the Riderr API.";
+  "Riderr is a Nigerian last-mile delivery platform, built in Kano. Send packages with upfront prices and live tracking, deliver and earn as a rider, run your logistics company from one dashboard, or connect your online shop with the Riderr API.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.riderr.ng"),
@@ -32,13 +33,13 @@ export const metadata: Metadata = {
     "logistics platform",
     "dispatch rider",
     "send a package",
-    "errand service",
-    "pay on delivery",
+    "dispatch rider Kano",
+    "package delivery app",
     "logistics company dashboard",
     "delivery API Nigeria",
     "real-time tracking",
   ],
-  authors: [{ name: "RIDERR NG LIMITED" }],
+  authors: [{ name: COMPANY_NAME }],
   openGraph: {
     title: "Riderr - Fast, Reliable Logistics Simplified",
     description:

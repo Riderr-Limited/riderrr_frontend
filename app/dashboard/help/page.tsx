@@ -60,7 +60,7 @@ export default function HelpPage() {
             icon={<IconPhone className="size-[18px]" stroke={1.75} />}
             title="Call Us"
             info="+234 800 000 0000"
-            link="tel:+2349026161292"
+            link="tel:+2348026697610"
           />
           <ContactCard
             icon={<IconBrandWhatsapp className="size-[18px]" stroke={1.75} />}

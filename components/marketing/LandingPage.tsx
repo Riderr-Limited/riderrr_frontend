@@ -3,6 +3,8 @@ import { ArrowRight, Check, ChevronDown, type LucideIcon } from "lucide-react";
 import Navbar from "@/components/navbar";
 import Footer from "@/components/layout/Footer";
 import { SITE_URL } from "@/lib/site";
+import { PhoneShot, StoreBadges, type AppScreen } from "@/components/marketing/AppVisuals";
+import { cn } from "@/lib/utils";
 
 /** A public, server-rendered page for one thing people search for (send a package, become a rider, …). */
 export interface Landing {
@@ -13,6 +15,8 @@ export interface Landing {
   title: string;
   highlight?: string;
   intro: string;
+  /** A screen from the mobile app shown beside the hero text. */
+  screen?: AppScreen;
   primary: { label: string; href: string };
   secondary?: { label: string; href: string };
   benefitsTitle: string;
@@ -49,7 +53,13 @@ export function LandingPage({ page }: { page: Landing }) {
 
       {/* Hero */}
       <section className="bg-brand-canvas-soft pt-36 pb-20">
-        <div className="mx-auto max-w-4xl px-6 text-center">
+        <div
+          className={cn(
+            "mx-auto px-6",
+            page.screen ? "grid max-w-6xl items-center gap-14 lg:grid-cols-[1.3fr_1fr]" : "max-w-4xl text-center",
+          )}
+        >
+          <div>
           <nav aria-label="Breadcrumb" className="mb-6 text-sm text-brand-ink-muted">
             <Link href="/" className="hover:text-brand-primary">
               Riderr
@@ -63,8 +73,10 @@ export function LandingPage({ page }: { page: Landing }) {
           <h1 className="text-4xl leading-[1.05] font-bold tracking-[-0.03em] text-brand-ink sm:text-5xl md:text-6xl">
             {page.title} {page.highlight && <span className="text-brand-primary">{page.highlight}</span>}
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-brand-ink-muted md:text-xl">{page.intro}</p>
-          <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
+          <p className={cn("mt-6 max-w-2xl text-lg leading-relaxed text-brand-ink-muted md:text-xl", !page.screen && "mx-auto")}>
+            {page.intro}
+          </p>
+          <div className={cn("mt-9 flex flex-col gap-3 sm:flex-row", !page.screen && "justify-center")}>
             <Link
               href={page.primary.href}
               className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-primary px-7 py-3.5 font-semibold text-white transition-colors hover:bg-brand-primary-active"
@@ -81,6 +93,13 @@ export function LandingPage({ page }: { page: Landing }) {
               </Link>
             )}
           </div>
+          {page.screen && <StoreBadges size="sm" className="mt-8" />}
+          </div>
+          {page.screen && (
+            <div className="flex justify-center lg:justify-end">
+              <PhoneShot screen={page.screen} priority />
+            </div>
+          )}
         </div>
       </section>
 
@@ -91,10 +110,8 @@ export function LandingPage({ page }: { page: Landing }) {
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {page.benefits.map(({ icon: Icon, title, text }) => (
               <div key={title} className="rounded-xl border border-brand-hairline p-6">
-                <span className="inline-flex size-11 items-center justify-center rounded-lg bg-brand-primary/10 text-brand-primary">
-                  <Icon aria-hidden className="size-5" />
-                </span>
-                <h3 className="mt-4 text-lg font-bold text-brand-ink">{title}</h3>
+                <Icon aria-hidden className="size-5 text-brand-primary" />
+                <h3 className="mt-3 text-lg font-bold text-brand-ink">{title}</h3>
                 <p className="mt-1.5 text-[15px] leading-relaxed text-brand-ink-muted">{text}</p>
               </div>
             ))}

@@ -22,7 +22,7 @@ export default function SupportPage() {
 
   const contact: Item[] = [
     { href: "mailto:contact@riderr.ng", icon: Mail, title: "Email", body: "contact@riderr.ng", external: true },
-    { href: "tel:+2349026161292", icon: Phone, title: "Call us", body: "+234 902 616 1292", external: true },
+    { href: "tel:+2348026697610", icon: Phone, title: "Call us", body: "+234 802 669 7610", external: true },
   ];
 
   return (

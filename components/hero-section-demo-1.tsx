@@ -1,73 +1,58 @@
-import Image from "next/image";
 import Link from "next/link";
+import { FaWhatsapp } from "react-icons/fa";
+import { PhoneShot, StoreBadges } from "@/components/marketing/AppVisuals";
+import { WHATSAPP_DELIVERY, WHATSAPP_DELIVERY_URL } from "@/lib/site";
 
 export default function Hero() {
   return (
-    <section className="relative bg-brand-canvas-soft overflow-hidden">
-      <div className="relative mx-auto max-w-7xl px-6 pt-40 pb-24">
-        <div className="flex flex-col items-center text-center space-y-10">
-          {/* MAIN CONTENT */}
-          <div className="space-y-6">
-            <p className="mx-auto inline-flex items-center gap-2 rounded-full border border-brand-hairline bg-white px-3.5 py-1.5 text-sm font-medium text-brand-ink-secondary">
-              <span aria-hidden className="size-2 rounded-full bg-emerald-500" />
-              Last-mile delivery, built in Kano
-            </p>
-            <h1 className="text-5xl sm:text-6xl md:text-7xl font-bold leading-[1.02] tracking-[-0.03em] text-brand-ink">
-              Fast, reliable logistics
-              <br />
-              <span className="text-brand-primary">simplified.</span>
-            </h1>
+    <section className="bg-brand-canvas-soft">
+      <div className="mx-auto grid max-w-7xl items-center gap-14 px-6 pt-32 pb-20 lg:grid-cols-[1.15fr_1fr] lg:pt-36">
+        <div>
+          <p className="text-sm font-semibold text-brand-primary">Last-mile delivery in Kano</p>
+          <h1 className="mt-4 text-5xl leading-[1.04] font-bold tracking-[-0.03em] text-brand-ink sm:text-6xl">
+            Send a package across Kano and track it to the door.
+          </h1>
+          <p className="mt-6 max-w-xl text-lg leading-relaxed text-brand-ink-muted">
+            Enter the pickup and drop-off, see the fare before you book, and a nearby rider picks it up. Follow them on the
+            map, and call or message them until it arrives.
+          </p>
 
-            <p className="text-lg md:text-xl text-brand-ink-muted max-w-2xl leading-relaxed mx-auto">
-              Riderr makes local deliveries easier to request, manage and track.
-              One network connects customers and businesses with independent
-              riders and logistics companies nearby.
-            </p>
-          </div>
-
-          {/* CTA BUTTONS */}
-          <div className="flex flex-col sm:flex-row gap-3 pt-2">
-            <Link
-              href="/signup"
-              className="px-7 py-3.5 bg-brand-primary text-white font-semibold rounded-full hover:bg-brand-primary-active transition-colors duration-200"
-            >
-              Get started free
-            </Link>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link
               href="/app/send"
-              className="px-7 py-3.5 bg-white border border-brand-hairline text-brand-ink font-semibold rounded-full shadow-soft hover:border-brand-primary/40 transition-colors duration-200"
+              className="rounded-full bg-brand-primary px-7 py-3.5 text-center font-semibold text-white transition-colors hover:bg-brand-primary-active"
             >
               Send a package
             </Link>
-          </div>
-          <p className="-mt-4 text-sm text-brand-ink-muted">
-            Want to deliver, run a logistics company or use our API?{" "}
-            <Link href="#get-started" className="font-medium text-brand-primary hover:underline">
-              Find your account type
+            <Link
+              href="/signup"
+              className="rounded-full border border-brand-hairline bg-white px-7 py-3.5 text-center font-semibold text-brand-ink transition-colors hover:border-brand-primary/40"
+            >
+              Create a free account
             </Link>
+          </div>
+
+          <p className="mt-5 text-sm text-brand-ink-muted">
+            Prefer WhatsApp?{" "}
+            <a
+              href={WHATSAPP_DELIVERY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 font-medium text-brand-primary hover:underline"
+            >
+              <FaWhatsapp aria-hidden />
+              Send a delivery on {WHATSAPP_DELIVERY.display}
+            </a>
           </p>
 
-          {/* STORE BUTTONS */}
-          <div className="flex flex-col sm:flex-row gap-6 pt-6">
-            <div className="transform hover:scale-105 transition-transform duration-200 cursor-pointer">
-              <Image
-                src="/app-store.svg"
-                alt="Download on App Store"
-                width={170}
-                height={56}
-                priority
-              />
-            </div>
-            <div className="transform hover:scale-105 transition-transform duration-200 cursor-pointer">
-              <Image
-                src="/google-play.svg"
-                alt="Download on Play Store"
-                width={170}
-                height={56}
-                priority
-              />
-            </div>
+          <div className="mt-10 border-t border-brand-hairline pt-6">
+            <p className="mb-3 text-sm text-brand-ink-muted">Get the app for customers and riders</p>
+            <StoreBadges />
           </div>
+        </div>
+
+        <div className="flex justify-center lg:justify-end">
+          <PhoneShot screen="customerHome" priority className="w-[270px] sm:w-[300px]" />
         </div>
       </div>
     </section>

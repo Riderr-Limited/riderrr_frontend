@@ -10,9 +10,8 @@ import CallToAction from "@/components/layout/CallToAction";
 import ContactUs from "@/components/layout/ContactUs";
 import Footer from "@/components/layout/Footer";
 import Navbar from "@/components/navbar";
-import { PartnerCTA } from "@/components/PartnerCTA";
-import { Traction } from "@/components/Traction";
-import { SITE_URL } from "@/lib/site";
+import { ForRiders } from "@/components/ForRiders";
+import { COMPANY_NAME, CONTACT_EMAIL, CONTACT_PHONES, SITE_URL, SUPPORT_PHONE, WHATSAPP_DELIVERY } from "@/lib/site";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
@@ -26,17 +25,19 @@ const structuredData = [
     "@id": `${SITE_URL}/#organization`,
     name: "Riderr",
     alternateName: "RIDERR",
-    legalName: "RIDERR NG LIMITED",
+    legalName: COMPANY_NAME,
     url: SITE_URL,
     logo: `${SITE_URL}/logo.png`,
     description:
       "A Nigerian logistics technology platform for last-mile delivery, connecting customers and businesses with independent riders and logistics companies.",
-    email: "contact@riderr.ng",
-    telephone: "+2349026161292",
-    address: { "@type": "PostalAddress", addressLocality: "Kano", addressRegion: "Kano", addressCountry: "NG" },
+    email: CONTACT_EMAIL,
+    telephone: CONTACT_PHONES[0].tel,
+    address: { "@type": "PostalAddress", addressCountry: "NG" },
     areaServed: { "@type": "Country", name: "Nigeria" },
     contactPoint: [
-      { "@type": "ContactPoint", contactType: "customer support", telephone: "+2349026161292", email: "contact@riderr.ng", areaServed: "NG" },
+      { "@type": "ContactPoint", contactType: "customer support", telephone: SUPPORT_PHONE.tel, email: CONTACT_EMAIL, areaServed: "NG" },
+      ...CONTACT_PHONES.map((p) => ({ "@type": "ContactPoint", contactType: "customer service", telephone: p.tel, areaServed: "NG" })),
+      { "@type": "ContactPoint", contactType: "sales", name: "Deliveries on WhatsApp", telephone: WHATSAPP_DELIVERY.tel, areaServed: "NG" },
     ],
     sameAs: ["https://www.linkedin.com/company/riderr-logistics/", "https://www.instagram.com/riderr.ng"],
   },
@@ -58,11 +59,10 @@ export default function Landing() {
       <Navbar />
       <HeroSectionOne />
       <AccountTypes />
-      <Features />
       <HowItWorks />
+      <Features />
+      <ForRiders />
       <ForOrganizations />
-      <PartnerCTA />
-      <Traction />
       <FAQ />
       <CallToAction />
       <ContactUs />

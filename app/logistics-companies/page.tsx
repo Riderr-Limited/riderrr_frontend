@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Activity, ClipboardList, Inbox, ShoppingBag, Users, Wallet } from "lucide-react";
+import { Activity, ClipboardList, Inbox, Route, Users, Wallet } from "lucide-react";
 import { LandingPage, type Landing } from "@/components/marketing/LandingPage";
 
 const TITLE = "For logistics companies · Get delivery requests and manage riders | Riderr";
@@ -28,7 +28,7 @@ const page: Landing = {
     { icon: Inbox, title: "Delivery requests", text: "Receive requests from customers and businesses near you." },
     { icon: Users, title: "Rider management", text: "Add and verify your riders, and see who's online right now." },
     { icon: Activity, title: "Live deliveries", text: "Follow active and completed deliveries, and each rider's performance." },
-    { icon: ShoppingBag, title: "Errands and pay on delivery", text: "Assign riders to errands and handle pay-on-delivery orders to settlement." },
+    { icon: Route, title: "Dispatch", text: "Accept requests and assign each one to the right rider on your team." },
     { icon: Wallet, title: "Payments", text: "Earnings, settlements and payment history, paid out to your company bank account." },
     { icon: ClipboardList, title: "Records", text: "Keep manual records for jobs your riders take outside the app." },
   ],

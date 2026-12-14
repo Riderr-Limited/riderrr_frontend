@@ -7,6 +7,15 @@ import {
 } from "react-icons/fa";
 import Image from "next/image";
 import Link from "next/link";
+import { StoreBadges } from "@/components/marketing/AppVisuals";
+import {
+  COMPANY_ADDRESS,
+  COMPANY_NAME,
+  CONTACT_EMAIL,
+  CONTACT_PHONES,
+  SUPPORT_PHONE,
+  WHATSAPP_DELIVERY_URL,
+} from "@/lib/site";
 
 export default function Footer() {
   return (
@@ -29,16 +38,27 @@ export default function Footer() {
               </span>
             </div>
             <p className="text-brand-ink-muted text-sm leading-relaxed">
-              Connecting customers, riders, and logistics companies on one
-              platform for fast, reliable, and affordable deliveries.
+              Last-mile delivery in Kano. Riderr connects customers and
+              businesses with independent riders and logistics companies.
             </p>
             <address className="not-italic space-y-1 text-sm text-brand-ink-muted">
-              <p>RIDERR NG LIMITED · Kano, Nigeria</p>
               <p>
-                <a href="mailto:contact@riderr.ng" className="hover:text-brand-primary transition-colors">contact@riderr.ng</a>
+                {COMPANY_NAME}, {COMPANY_ADDRESS}
               </p>
               <p>
-                <a href="tel:+2349026161292" className="hover:text-brand-primary transition-colors">+234 902 616 1292</a>
+                <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-brand-primary transition-colors">{CONTACT_EMAIL}</a>
+              </p>
+              <p>
+                {CONTACT_PHONES.map((p, i) => (
+                  <span key={p.tel}>
+                    {i > 0 && " · "}
+                    <a href={`tel:${p.tel}`} className="hover:text-brand-primary transition-colors">{p.display}</a>
+                  </span>
+                ))}
+              </p>
+              <p>
+                Support:{" "}
+                <a href={`tel:${SUPPORT_PHONE.tel}`} className="hover:text-brand-primary transition-colors">{SUPPORT_PHONE.display}</a>
               </p>
             </address>
 
@@ -63,8 +83,8 @@ export default function Footer() {
                 <FaInstagram />
               </a>
               <a
-                href="https://wa.link/39ouwk"
-                aria-label="Chat with Riderr on WhatsApp"
+                href={WHATSAPP_DELIVERY_URL}
+                aria-label="Send a delivery with Riderr on WhatsApp"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-9 h-9 bg-white rounded-lg flex items-center justify-center text-sm text-brand-ink-secondary border border-brand-hairline hover:text-brand-primary hover:border-brand-primary/40 transition-colors"
@@ -80,6 +100,7 @@ export default function Footer() {
               title: "Customers & riders",
               links: [
                 { label: "Send a package", href: "/send-a-package" },
+                { label: "Send a delivery on WhatsApp", href: WHATSAPP_DELIVERY_URL },
                 { label: "Track your deliveries", href: "/app/deliveries" },
                 { label: "Create a customer account", href: "/app/signup" },
                 { label: "Become a Riderr", href: "/become-a-rider" },
@@ -105,6 +126,7 @@ export default function Footer() {
                   <li key={item.label}>
                     <Link
                       href={item.href}
+                      {...(item.href.startsWith("http") && { target: "_blank", rel: "noopener noreferrer" })}
                       className="text-brand-ink-muted hover:text-brand-primary transition-colors text-sm"
                     >
                       {item.label}
@@ -150,22 +172,7 @@ export default function Footer() {
                 Available on iOS and Android
               </p>
             </div>
-            <div className="flex items-center gap-4">
-              <Image
-                src="/app-store.svg"
-                alt="Download on App Store"
-                width={130}
-                height={42}
-                className="hover:scale-105 transition-transform cursor-pointer"
-              />
-              <Image
-                src="/google-play.svg"
-                alt="Get it on Google Play"
-                width={130}
-                height={42}
-                className="hover:scale-105 transition-transform cursor-pointer"
-              />
-            </div>
+            <StoreBadges size="sm" />
           </div>
         </div>
       </div>
@@ -174,7 +181,7 @@ export default function Footer() {
       <div className="w-full border-t border-brand-hairline text-center px-6 py-6">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <p className="text-sm text-brand-ink-faint">
-            © {new Date().getFullYear()} RIDERR NG LIMITED. All rights reserved.
+            © {new Date().getFullYear()} {COMPANY_NAME}. All rights reserved.
           </p>
           <div className="flex items-center gap-6 text-sm text-brand-ink-faint">
             <Link href="/privacy-policy" className="hover:text-brand-primary transition-colors">

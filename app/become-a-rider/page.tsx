@@ -19,6 +19,7 @@ const page: Landing = {
   eyebrow: "For riders",
   title: "Become a Riderr.",
   highlight: "Earn on your own time.",
+  screen: "riderRequest",
   intro:
     "Use your bike, car, van or truck to take delivery jobs from customers and businesses near you. Go online when you want to work, and get paid to your own bank account.",
   primary: { label: "Sign up as a rider", href: "/app/signup/rider" },
@@ -30,31 +31,32 @@ const page: Landing = {
     { icon: Flame, title: "Hotspot map", text: "See busy areas, so you spend less time waiting for your next job." },
     { icon: Wallet, title: "Track your earnings", text: "See what you've earned and get paid to a bank account in your name." },
     { icon: Gift, title: "Bonuses and referrals", text: "Earn bonuses, and invite other riders with your referral code." },
-    { icon: LifeBuoy, title: "Support when you need it", text: "Reach the Riderr team in the app, on WhatsApp or by phone." },
+    { icon: LifeBuoy, title: "Support when you need it", text: "Reach the Riderr team in the app or on our support line." },
   ],
   stepsTitle: "How to become a Riderr",
   steps: [
-    { title: "Sign up", text: "Enter your name as it appears on your NIN, your email, phone and vehicle details." },
+    { title: "Sign up", text: "Enter your name as it appears on your NIN, your email, phone and vehicle type." },
     { title: "Confirm your email", text: "Enter the 6-digit code we send you." },
-    { title: "Verify your identity", text: "Verify your NIN and take a live selfie in the app." },
-    { title: "Upload your vehicle papers", text: "Most riders finish the checks in under 10 minutes." },
-    { title: "Get approved and add your bank", text: "Riderr reviews your application, then you add the account your earnings go to." },
-    { title: "Go online", text: "Switch on, accept jobs near you and start earning." },
+    { title: "Verify your NIN and take a selfie", text: "Your NIN is checked with NIMC and your selfie is matched to your NIN photo." },
+    { title: "Add your vehicle", text: "Check your plate number and take a clear photo of the vehicle in daylight." },
+    { title: "Name two guarantors", text: "Add two people who know you. Each confirms with their own NIN through a link you send them." },
+    { title: "Add your bank account", text: "Tell us the account in your name that your earnings go to." },
+    { title: "Get approved and go online", text: "Our team reviews your application. Once approved, switch on and accept jobs near you." },
   ],
   needs: {
     title: "What you'll need",
     items: [
       "Your NIN (National Identification Number)",
       "A bike, car, van or truck with its plate number",
-      "Your vehicle papers",
+      "Two guarantors who have a NIN, with their phone numbers",
       "A bank account in your own name",
-      "A phone with an email address and phone number",
+      "A smartphone with a camera, an email address and a phone number",
     ],
   },
   faqs: [
     {
       q: "Do I need my own vehicle?",
-      a: "Yes. You can ride with a bike, car, van or truck. You'll add its plate number and colour when you sign up, and upload its papers during verification.",
+      a: "Yes. You can ride with a bike, car, van or truck. You'll check its plate number and add a photo of it during verification.",
     },
     {
       q: "How do I get paid?",
@@ -62,7 +64,11 @@ const page: Landing = {
     },
     {
       q: "How long does verification take?",
-      a: "The NIN, selfie and vehicle checks take most riders under 10 minutes. Riderr then reviews your application before you can take jobs.",
+      a: "The NIN, selfie and vehicle checks take a few minutes in the app. Your guarantors then confirm through the link they're sent, and Riderr reviews your application before you can take jobs.",
+    },
+    {
+      q: "What is a guarantor?",
+      a: "Someone who knows you and can vouch for you, such as a family member, employer, or religious or community leader. You add two, with their names, phone numbers and how they know you. Each opens the link you send them and confirms with their own NIN within 72 hours.",
     },
     {
       q: "I ride for a logistics company. Do I sign up here?",

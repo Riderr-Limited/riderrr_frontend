@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { COMPANY_ADDRESS, COMPANY_NAME, SUPPORT_PHONE } from "@/lib/site";
 
 const sections = [
   {
@@ -84,8 +85,8 @@ const sections = [
         </p>
         <div className="bg-gray-50 rounded-xl p-5 border border-gray-100 space-y-2 text-sm text-gray-700">
           <p><span className="font-semibold">Email:</span> contact@riderr.ng</p>
-          <p><span className="font-semibold">WhatsApp:</span> +234 904 323 8328</p>
-          <p><span className="font-semibold">Location:</span> Nigeria</p>
+          <p><span className="font-semibold">Support:</span> {SUPPORT_PHONE.display}</p>
+          <p><span className="font-semibold">Company:</span> {COMPANY_NAME}, {COMPANY_ADDRESS}</p>
         </div>
       </>
     ),

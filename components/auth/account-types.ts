@@ -24,7 +24,7 @@ export const ACCOUNT_TYPES: AccountType[] = [
     id: "customer",
     label: "Customer",
     title: "Send packages",
-    description: "Book a delivery, send a rider on an errand or order with pay on delivery.",
+    description: "Book a delivery with an upfront price, then track your rider to the door.",
     needs: "Your name, email and phone number",
     time: "About 1 minute",
     href: "/app/signup",

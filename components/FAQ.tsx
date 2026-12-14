@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { cn } from "@/lib/utils";
+import { APP_STORE_URL, PLAY_STORE_URL, SUPPORT_PHONE, WHATSAPP_DELIVERY, WHATSAPP_DELIVERY_URL } from "@/lib/site";
 
 type Topic = "General" | "Sending" | "Riders" | "Businesses";
 
@@ -25,11 +26,19 @@ const faqs: { topic: Topic; q: string; a: React.ReactNode }[] = [
     q: "Do I need to download an app?",
     a: (
       <>
-        No. You can use Riderr in your browser at{" "}
+        You can get the Riderr app on the{" "}
+        <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" className={link}>
+          App Store
+        </a>{" "}
+        or{" "}
+        <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" className={link}>
+          Google Play
+        </a>
+        , or use Riderr in your browser at{" "}
         <Link href="/app" className={link}>
           riderr.ng/app
         </Link>{" "}
-        and install it to your phone&apos;s home screen so it opens like an app. The same account works in the Riderr mobile app.
+        and add it to your home screen. The same account works in both.
       </>
     ),
   },
@@ -41,17 +50,31 @@ const faqs: { topic: Topic; q: string; a: React.ReactNode }[] = [
   {
     topic: "Sending",
     q: "How do I pay?",
-    a: "You pay online on a secure checkout page by card, bank transfer, OPay or USSD. For pay-on-delivery orders, the rider collects payment for the goods from the recipient when they arrive.",
+    a: "You pay online on a secure checkout page by card, bank transfer, OPay or USSD, or by transferring to a one-off account number shown in the app. Cash isn't accepted.",
   },
   {
     topic: "Sending",
     q: "How do I track my delivery?",
-    a: "Once a rider accepts, you can follow them on the map from pickup to drop-off. The rider updates the status at each stage, and you can chat with them in the app.",
+    a: "Once a rider accepts, you can follow them on the map from pickup to drop-off. The rider updates the status at each stage, and you can call or message them from the app.",
   },
   {
     topic: "Sending",
     q: "What are pickup and drop-off codes?",
     a: "Deliveries can come with a pickup code and a drop-off code. The rider checks the right code at each handover, which helps make sure your package is collected from, and delivered to, the right person.",
+  },
+  {
+    topic: "Sending",
+    q: "Can I send a delivery on WhatsApp?",
+    a: (
+      <>
+        Yes. Message us on WhatsApp at{" "}
+        <a href={WHATSAPP_DELIVERY_URL} target="_blank" rel="noopener noreferrer" className={link}>
+          {WHATSAPP_DELIVERY.display}
+        </a>{" "}
+        with the pickup and drop-off addresses, the recipient&apos;s phone number and what you&apos;re sending, and we&apos;ll
+        arrange the delivery.
+      </>
+    ),
   },
   {
     topic: "Sending",
@@ -61,7 +84,7 @@ const faqs: { topic: Topic; q: string; a: React.ReactNode }[] = [
   {
     topic: "Riders",
     q: "How are riders verified?",
-    a: "Independent riders verify their NIN, take a live selfie and upload their vehicle papers, and Riderr reviews them before they can take jobs. Riders who work for a logistics company are onboarded and vouched for by that company.",
+    a: "Independent riders verify their NIN with NIMC, take a selfie that's matched to their NIN photo, check their plate number, add a photo of their vehicle and name two guarantors. Riderr reviews every application before the rider can take jobs. Riders who work for a logistics company are onboarded and vouched for by that company.",
   },
   {
     topic: "Riders",
@@ -71,8 +94,8 @@ const faqs: { topic: Topic; q: string; a: React.ReactNode }[] = [
         <Link href="/app/signup/rider" className={link}>
           Sign up as a rider
         </Link>{" "}
-        with your bike, car, van or truck. You&apos;ll need your NIN and your vehicle&apos;s details and papers, then you add the
-        bank account your earnings go to. If you ride for a logistics company, you don&apos;t sign up yourself: your company adds you.
+        with your bike, car, van or truck. You&apos;ll need your NIN, your vehicle and its plate number, and two people who can
+        act as your guarantors, then you add the bank account your earnings go to. If you ride for a logistics company, you don&apos;t sign up yourself: your company adds you.
       </>
     ),
   },
@@ -112,7 +135,11 @@ const faqs: { topic: Topic; q: string; a: React.ReactNode }[] = [
     q: "What if something goes wrong with a delivery?",
     a: (
       <>
-        Contact support from the app, where you can raise a ticket or chat with us, or reach us on WhatsApp, by phone or at{" "}
+        Contact support from the app, where you can raise a ticket or chat with us, call our support line on{" "}
+        <a href={`tel:${SUPPORT_PHONE.tel}`} className={link}>
+          {SUPPORT_PHONE.display}
+        </a>
+        , or email{" "}
         <a href="mailto:contact@riderr.ng" className={link}>
           contact@riderr.ng
         </a>
@@ -144,18 +171,12 @@ export function FAQ() {
   const shown = faqs.filter((f) => topic === "All" || f.topic === topic);
 
   return (
-    <section id="faqs" className="py-24 bg-white relative overflow-hidden scroll-mt-20">
+    <section id="faqs" className="py-24 bg-brand-canvas-soft relative overflow-hidden scroll-mt-20">
       <div className="max-w-4xl mx-auto px-6 relative z-10">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          viewport={{ once: true }}
-          className="text-center mb-10"
-        >
+        <div className="text-center mb-10">
           <h2 className="text-4xl md:text-5xl font-bold tracking-[-0.02em] text-brand-ink mb-4">Frequently asked questions</h2>
           <p className="text-lg text-brand-ink-muted">Answers for customers, riders, logistics companies and developers.</p>
-        </motion.div>
+        </div>
 
         <div role="tablist" aria-label="Question topics" className="mb-6 flex flex-wrap justify-center gap-2">
           {TOPICS.map((t) => (
@@ -185,7 +206,7 @@ export function FAQ() {
             const open = openIndex === index;
             const panelId = `${baseId}-panel-${index}`;
             return (
-              <div key={faq.q} className="bg-brand-canvas-soft rounded-xl border border-brand-hairline overflow-hidden">
+              <div key={faq.q} className="bg-white rounded-xl border border-brand-hairline overflow-hidden">
                 <h3>
                   <button
                     type="button"
