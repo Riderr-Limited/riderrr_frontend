@@ -433,11 +433,13 @@ function PaymentChecker({ gateway }: { gateway: Gateway | null }) {
     e.preventDefault();
     const ref = reference.trim();
     if (!ref) {
+      setResult(null);
       setError("Enter the payment reference from your gateway.");
       return;
     }
     const f = fee.trim() ? Number(fee) : null;
     if (f !== null && (!Number.isFinite(f) || f <= 0)) {
+      setResult(null);
       setError("Enter the delivery fee in naira, e.g. 1630, or leave it empty.");
       return;
     }

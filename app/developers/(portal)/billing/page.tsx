@@ -77,11 +77,12 @@ export default function BillingPage() {
           ) : (
             <div className="dash-skeleton mt-2 h-9 w-32" />
           )}
-          {b && b.owed < 0 ? (
+          {b && b.owed < 0 && (
             <p className="mt-2 text-sm text-brand-ink-muted">
-              For example the rest of a split-paid fee after a cancellation. Riderr pays it back to you.
+              Riderr pays it back to you, for example the rest of a split-paid fee after a cancellation.
             </p>
-          ) : account?.allowBilled || (b && b.owed > 0) ? (
+          )}
+          {account?.allowBilled || (b && b.owed > 0) ? (
             <>
               <p className="mt-2 text-sm text-brand-ink-muted">
                 To pay, transfer to Riderr&apos;s account and send us the reference. Riderr records the payment and your balance goes down.
@@ -89,7 +90,10 @@ export default function BillingPage() {
               {PAYMENT_DETAILS && <p className="mt-2 text-sm whitespace-pre-line text-brand-ink-secondary">{PAYMENT_DETAILS}</p>}
             </>
           ) : (
-            <p className="mt-2 text-sm text-brand-ink-muted">Your delivery fees are paid by split at checkout, so there&apos;s nothing to pay here.</p>
+            b &&
+            b.owed === 0 && (
+              <p className="mt-2 text-sm text-brand-ink-muted">Your delivery fees are paid by split at checkout, so there&apos;s nothing to pay here.</p>
+            )
           )}
         </Card>
         <Card>
