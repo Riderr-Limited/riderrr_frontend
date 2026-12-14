@@ -117,11 +117,9 @@ export default function PortalHomePage() {
           lines={[
             [
               "Gateway",
-              account.settlement?.connected
-                ? `${gatewayName(account.settlement.gateway)} ••••${account.settlement.keyLast4 ?? ""}`
-                : "Not connected",
+              account.settlement?.connected ? gatewayName(account.settlement.gateway) : "Not set up",
             ],
-            ["Fees", account.settlement?.connected ? "Split at checkout" : account.allowBilled ? "Billed by Riderr" : "Connect to go live"],
+            ["Fees", account.settlement?.connected ? "Split at checkout" : account.allowBilled ? "Billed by Riderr" : "Set up to go live"],
           ]}
         />
       </div>
@@ -163,7 +161,7 @@ export default function PortalHomePage() {
 type Step = { step: OnboardingStep | "connect_gateway"; done: boolean };
 
 /**
- * The backend's checklist, plus "Connect your payment gateway" (before the live key)
+ * The backend's checklist, plus "Set up split payments" (before the live key)
  * for merchants who pay Riderr by split, i.e. not billed by Riderr.
  */
 function checklist(account: MerchantAccount): Step[] {

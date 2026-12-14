@@ -285,6 +285,8 @@ export interface Pagination {
   page: number;
   limit: number;
   pages: number;
+  /** GET /merchant/settlements only: the sum of expectedFee over the filter. */
+  totalFees?: number;
 }
 
 export interface Paged<T> {
@@ -296,15 +298,12 @@ export interface Paged<T> {
 
 export type Gateway = "paystack" | "flutterwave";
 
+/** The split-payment setup: Riderr's subaccount on the shop's own gateway. No keys. */
 export interface SettlementState {
   connected: boolean;
   gateway: Gateway | null;
-  keyLast4: string | null;
-  keyMode: Mode | null;
   subaccountCode: string | null;
-  subaccountCreatedByRiderr: boolean;
   connectedAt: string | null;
-  lastError: string | null;
 }
 
 export interface RiderrBank {
@@ -317,31 +316,14 @@ export interface RiderrBank {
 /** GET/PUT/DELETE /merchant/settlement */
 export interface SettlementInfo extends SettlementState {
   riderrBank: RiderrBank;
-  /** False when Riderr can't store gateway keys yet (SETTLEMENT_UNAVAILABLE). */
-  canConnect: boolean;
 }
 
-export interface SettlementConnect {
+export interface SettlementSetup {
   gateway: Gateway;
-  secretKey: string;
-  subaccountCode?: string;
+  subaccountCode: string;
 }
 
-/** GET /merchant/settlement/check */
-export interface PaymentCheck {
-  reference: string;
-  found: boolean;
-  paid: boolean;
-  status: string | null;
-  amount: number | null;
-  currency: string | null;
-  /** null: the gateway doesn't show the split (Flutterwave); it's confirmed at settlement. */
-  riderrShare: number | null;
-  /** null when no fee was sent, or riderrShare is null. */
-  enoughForFee: boolean | null;
-}
-
-export type SettlementStatus = "verified" | "unconfirmed" | "settled" | "written_off";
+export type SettlementStatus = "pending" | "settled" | "written_off";
 
 export interface SettlementRecord {
   id: string;
@@ -349,16 +331,12 @@ export interface SettlementRecord {
   referenceId: string | null;
   merchantOrderRef: string | null;
   gateway: Gateway;
-  paymentReference: string;
-  orderAmount: number | null;
+  paymentReference: string | null;
   expectedFee: number;
-  verifiedShare: number | null;
   status: SettlementStatus;
   overdue: boolean;
-  paidAt: string | null;
-  gatewaySettlementId: string | null;
   settledAt: string | null;
-  settledBy: string | null;
+  bankReference: string | null;
   note: string | null;
   createdAt: string;
 }

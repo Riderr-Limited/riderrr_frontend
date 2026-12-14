@@ -289,28 +289,15 @@ function AccountBanners() {
     });
   }
 
-  if (!onSettlement && account.settlement?.connected && account.settlement.lastError) {
-    banners.push({
-      key: "gateway-error",
-      tone: "danger",
-      body: (
-        <>
-          Your payment gateway needs attention: {account.settlement.lastError.replace(/[.\s]+$/, "")}.{" "}
-          <Link href="/developers/settlement" className="font-medium underline">
-            Open Settlement
-          </Link>
-        </>
-      ),
-    });
-  } else if (!onSettlement && mode === "live" && account.liveEnabled && needsGateway(account)) {
+  if (!onSettlement && mode === "live" && account.liveEnabled && needsGateway(account)) {
     banners.push({
       key: "gateway",
       tone: "warning",
       body: (
         <>
-          Live orders are refused until you connect your payment gateway.{" "}
+          Live orders are refused until you set up split payments.{" "}
           <Link href="/developers/settlement" className="font-medium underline">
-            Connect it
+            Set it up
           </Link>
         </>
       ),

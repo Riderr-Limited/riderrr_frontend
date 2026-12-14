@@ -85,10 +85,9 @@ export const LEDGER_TYPE: Record<LedgerType, { label: string; tone: Tone }> = {
 };
 
 export const SETTLEMENT_STATUS: Record<SettlementStatus, { label: string; tone: Tone }> = {
-  verified: { label: "Paid, on its way to Riderr", tone: "info" },
-  unconfirmed: { label: "Paid, split to be confirmed at settlement", tone: "info" },
-  settled: { label: "Settled", tone: "success" },
-  written_off: { label: "Resolved by Riderr", tone: "neutral" },
+  pending: { label: "Paid by split, waiting for Riderr to confirm", tone: "info" },
+  settled: { label: "Confirmed", tone: "success" },
+  written_off: { label: "Not received: added to your bill", tone: "danger" },
 };
 
 export const GATEWAY_NAME: Record<Gateway, string> = { paystack: "Paystack", flutterwave: "Flutterwave" };
@@ -97,23 +96,19 @@ export function gatewayName(g: string | null | undefined) {
   return g ? (GATEWAY_NAME[g as Gateway] ?? g) : "";
 }
 
-/** Which kind of key this looks like, by its prefix (as the backend checks it). */
-export function gatewayKeyMode(gateway: Gateway, key: string): "live" | "test" | null {
-  const k = key.trim();
-  if (gateway === "paystack") return k.startsWith("sk_live_") ? "live" : k.startsWith("sk_test_") ? "test" : null;
-  return /^FLWSECK_TEST-/.test(k) ? "test" : /^FLWSECK-/.test(k) ? "live" : null;
-}
+/** Riderr's subaccount code on the shop's gateway, as the backend checks it. */
+export const SUBACCOUNT_CODE = /^[A-Za-z0-9_-]{3,60}$/;
 
-/** Home shows a "Connect your payment gateway" step until it's connected, unless Riderr bills the merchant. */
+/** Home shows "Set up split payments" until it's done, unless Riderr bills the merchant. */
 export function needsGateway(account: Pick<MerchantAccount, "settlement" | "allowBilled">) {
   return !!account.settlement && !account.settlement.connected && !account.allowBilled;
 }
 
 export const CONNECT_GATEWAY_STEP = {
-  title: "Connect your payment gateway",
-  body: "Riderr's delivery fee is split from your shopper's payment on your own Paystack or Flutterwave account. Live orders are refused until it's connected.",
+  title: "Set up split payments",
+  body: "Add Riderr's bank account as a subaccount on your Paystack or Flutterwave, so each payment sends the delivery fee straight to Riderr. Live orders are refused until it's set up.",
   href: "/developers/settlement",
-  cta: "Connect gateway",
+  cta: "Set up",
 };
 
 export const ONBOARDING: Record<OnboardingStep, { title: string; body: string; href?: string; cta?: string }> = {

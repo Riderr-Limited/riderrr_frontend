@@ -3,30 +3,30 @@
 import Link from "next/link";
 import React, { useId, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Check, Lock, Search, Unplug, X } from "lucide-react";
+import { AlertTriangle, Check, Unplug, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ListState } from "@/components/app/ListState";
 import { Button, Notice, StatusBadge } from "@/components/app/ui";
 import { Card, ConfirmDialog, CopyText, FormField, PageHeader, Pager, TableWrap, td, th } from "@/components/portal/kit";
 import { usePortalAccount } from "@/lib/portal/account";
 import { toPortalError } from "@/lib/portal/api";
-import { GATEWAY_NAME, SETTLEMENT_STATUS, formatDate, formatDateTime, gatewayKeyMode, gatewayName, naira } from "@/lib/portal/format";
+import { GATEWAY_NAME, SETTLEMENT_STATUS, SUBACCOUNT_CODE, formatDate, formatDateTime, gatewayName, naira } from "@/lib/portal/format";
 import { useLoad } from "@/lib/portal/hooks";
-import { checkSettlementPayment, connectSettlement, disconnectSettlement, getSettlement, listSettlements } from "@/lib/portal/services";
-import type { Gateway, PaymentCheck, SettlementInfo, SettlementStatus } from "@/lib/portal/types";
+import { getSettlement, listSettlements, removeSettlement, saveSettlement } from "@/lib/portal/services";
+import type { Gateway, RiderrBank, SettlementInfo, SettlementStatus } from "@/lib/portal/types";
 
 const SPLIT_DOCS = "/developers/docs#9-paying-riderr-split-payments";
 
 export default function SettlementPage() {
   const { account, reload: reloadAccount } = usePortalAccount();
   const info = useLoad(() => getSettlement(), []);
-  const [replacing, setReplacing] = useState(false);
+  const [editing, setEditing] = useState(false);
   const s = info.data;
   const allowBilled = !!account?.allowBilled;
 
   const updated = (next: SettlementInfo) => {
     info.setData(next);
-    setReplacing(false);
+    setEditing(false);
     void reloadAccount(); // Home's checklist and the banners
   };
 
@@ -37,9 +37,9 @@ export default function SettlementPage() {
         description={
           <>
             Riderr&apos;s delivery fee is paid by splitting your shopper&apos;s payment on your own Paystack or Flutterwave account: the
-            gateway sends the fee straight to Riderr. Before each live delivery is created, Riderr checks the split with your gateway.{" "}
+            gateway sends the fee straight to Riderr&apos;s bank and the rest to you. You don&apos;t give Riderr any keys.{" "}
             <Link href={SPLIT_DOCS} target="_blank" className="font-medium text-brand-primary hover:underline">
-              How to split at checkout
+              How your checkout splits a payment
             </Link>
           </>
         }
@@ -57,8 +57,8 @@ export default function SettlementPage() {
       {s && !s.connected && (
         <Notice tone={allowBilled ? "info" : "warning"} className="mb-6">
           {allowBilled
-            ? "Riderr bills you for live deliveries, so connecting a gateway is optional. Once it's connected, orders that send a payment reference are paid by split instead."
-            : "Live orders are refused until you connect your payment gateway. Test mode works without it."}
+            ? "Riderr bills you for live deliveries, so split payments are optional. Once they're set up, your live orders are paid by split instead."
+            : "Live orders are refused until you set up split payments. Test mode works without it."}
         </Notice>
       )}
 
@@ -69,13 +69,11 @@ export default function SettlementPage() {
             <div className="dash-skeleton mt-4 h-24 w-full" />
           </Card>
         )
-      ) : s.connected && !replacing ? (
-        <StatusCard info={s} allowBilled={allowBilled} onReplace={() => setReplacing(true)} onChanged={updated} />
+      ) : s.connected && !editing ? (
+        <StatusCard info={s} allowBilled={allowBilled} onChange={() => setEditing(true)} onChanged={updated} />
       ) : (
-        <ConnectForm info={s} onConnected={updated} onCancel={s.connected ? () => setReplacing(false) : undefined} />
+        <SetupCard info={s} onSaved={updated} onCancel={s.connected ? () => setEditing(false) : undefined} />
       )}
-
-      {s?.connected && <PaymentChecker gateway={s.gateway} />}
 
       <SettlementsList />
     </>
@@ -87,23 +85,23 @@ export default function SettlementPage() {
 function StatusCard({
   info,
   allowBilled,
-  onReplace,
+  onChange,
   onChanged,
 }: {
   info: SettlementInfo;
   allowBilled: boolean;
-  onReplace: () => void;
+  onChange: () => void;
   onChanged: (next: SettlementInfo) => void;
 }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const disconnect = async () => {
+  const remove = async () => {
     setBusy(true);
     try {
-      onChanged(await disconnectSettlement());
+      onChanged(await removeSettlement());
       setConfirm(false);
-      toast.success("Gateway disconnected. Riderr no longer has your key.");
+      toast.success("Split payments removed");
     } catch (e) {
       toast.error(toPortalError(e).message);
     } finally {
@@ -112,68 +110,55 @@ function StatusCard({
   };
 
   return (
-    <Card className="mb-8">
+    <Card className="mb-10">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-center gap-2">
           <span className="inline-flex size-8 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
             <Check aria-hidden className="size-4" strokeWidth={3} />
           </span>
           <div>
-            <h2 className="text-sm font-semibold" data-testid="gateway-connected">
-              {gatewayName(info.gateway)} connected
+            <h2 className="text-sm font-semibold" data-testid="split-set-up">
+              Split payments set up on {gatewayName(info.gateway)}
             </h2>
-            <p className="text-sm text-brand-ink-muted">Riderr checks each live order&apos;s payment with it.</p>
+            <p className="text-sm text-brand-ink-muted">Each live quote tells your checkout how to split the payment.</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" onClick={onReplace}>
-            Replace key
+          <Button size="sm" variant="secondary" onClick={onChange}>
+            Change
           </Button>
           <Button size="sm" variant="danger-outline" onClick={() => setConfirm(true)}>
             <Unplug aria-hidden className="size-3.5" />
-            Disconnect
+            Remove
           </Button>
         </div>
       </div>
 
-      {info.lastError && (
-        <Notice tone="danger" className="mt-4">
-          {info.lastError.replace(/[.\s]+$/, "")}. Connect your key again with <strong>Replace key</strong>.
-        </Notice>
-      )}
-
       <dl className="mt-5 grid gap-4 border-t border-brand-hairline pt-4 text-sm sm:grid-cols-3">
-        <Field label="Secret key">
-          <span className="font-mono text-xs">••••{info.keyLast4}</span>{" "}
-          {info.keyMode && (
-            <StatusBadge tone={info.keyMode === "live" ? "success" : "warning"} className="ml-1">
-              {info.keyMode}
-            </StatusBadge>
-          )}
-        </Field>
-        <Field label="Riderr's subaccount">
-          {info.subaccountCode ? <CopyText value={info.subaccountCode} /> : "—"}
-          <span className="mt-0.5 block text-xs text-brand-ink-muted">
-            {info.subaccountCreatedByRiderr ? "Created by Riderr on your account" : "Created by you"}
-          </span>
-        </Field>
-        <Field label="Connected">{info.connectedAt ? formatDateTime(info.connectedAt) : "—"}</Field>
+        <Field label="Gateway">{gatewayName(info.gateway)}</Field>
+        <Field label="Riderr's subaccount">{info.subaccountCode ? <CopyText value={info.subaccountCode} /> : "—"}</Field>
+        <Field label="Set up">{info.connectedAt ? formatDateTime(info.connectedAt) : "—"}</Field>
       </dl>
+
+      <p className="mt-4 border-t border-brand-hairline pt-4 text-sm text-brand-ink-muted">
+        Send each order with <code className="font-mono text-xs">payment.reference</code> (your {gatewayName(info.gateway)}{" "}
+        {info.gateway === "flutterwave" ? "tx_ref" : "reference"}), so Riderr can match the fee to its bank statement.
+      </p>
 
       <ConfirmDialog
         open={confirm}
-        title={`Disconnect ${gatewayName(info.gateway)}?`}
-        confirmLabel="Disconnect"
+        title="Remove split payments?"
+        confirmLabel="Remove"
         danger
         busy={busy}
-        onConfirm={disconnect}
+        onConfirm={remove}
         onClose={() => setConfirm(false)}
       >
-        <p>Riderr forgets your secret key.</p>
+        <p>Riderr forgets your subaccount code. Your checkout should stop splitting payments to it.</p>
         <p>
           {allowBilled
-            ? "Live orders are then billed to you instead of paid by split."
-            : "Live orders are refused until you connect a gateway again."}
+            ? "Live orders are then billed to you instead."
+            : "Live orders are refused until you set up split payments again."}
         </p>
       </ConfirmDialog>
     </Card>
@@ -189,108 +174,63 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-/* ------------------------------ Connect ------------------------------ */
+/* ------------------------------- Setup ------------------------------- */
 
-const KEY_FORMAT: Record<Gateway, { placeholder: string; live: string; where: string }> = {
-  paystack: {
-    placeholder: "sk_live_...",
-    live: "sk_live_",
-    where: "Paystack dashboard → Settings → API Keys & Webhooks → Secret key",
-  },
-  flutterwave: {
-    placeholder: "FLWSECK-...",
-    live: "FLWSECK-",
-    where: "Flutterwave dashboard → Settings → API keys → Secret key",
-  },
+const WHERE: Record<Gateway, { dashboard: string; code: string; example: string }> = {
+  paystack: { dashboard: "Paystack dashboard → Settings → Subaccounts", code: "subaccount code", example: "ACCT_8f4s1eq7ml6rlzj" },
+  flutterwave: { dashboard: "Flutterwave dashboard → Subaccounts", code: "subaccount ID", example: "RS_A8EB7D4D9C66C0B1C75BCF" },
 };
 
-function ConnectForm({
+function SetupCard({
   info,
-  onConnected,
+  onSaved,
   onCancel,
 }: {
   info: SettlementInfo;
-  onConnected: (next: SettlementInfo) => void;
+  onSaved: (next: SettlementInfo) => void;
   onCancel?: () => void;
 }) {
   const ids = useId();
   const [gateway, setGateway] = useState<Gateway>(info.gateway ?? "paystack");
-  // The key lives only in this form's state: it's sent once and cleared.
-  const [secretKey, setSecretKey] = useState("");
-  const [ownSubaccount, setOwnSubaccount] = useState(!!info.connected && !info.subaccountCreatedByRiderr);
-  const [subaccountCode, setSubaccountCode] = useState("");
-  const [keyError, setKeyError] = useState<string | null>(null);
+  const [code, setCode] = useState(info.subaccountCode ?? "");
   const [codeError, setCodeError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const fmt = KEY_FORMAT[gateway];
-  const typedMode = secretKey.trim() ? gatewayKeyMode(gateway, secretKey) : null;
-  const bank = info.riderrBank;
-  const hasBank = !!(bank.accountNumber && bank.bankName);
+  const where = WHERE[gateway];
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
     setError(null);
-    const key = secretKey.trim();
-    const code = subaccountCode.trim();
-    let bad = false;
-    if (!key) {
-      setKeyError("Paste your secret key.");
-      bad = true;
-    } else if (!gatewayKeyMode(gateway, key)) {
-      setKeyError(`That isn't a ${GATEWAY_NAME[gateway]} secret key. It starts with ${fmt.live}`);
-      bad = true;
-    } else setKeyError(null);
-    if (ownSubaccount && !code) {
-      setCodeError("Enter the code of the subaccount you created for Riderr.");
-      bad = true;
-    } else setCodeError(null);
-    if (bad) return;
-
+    const c = code.trim();
+    if (!SUBACCOUNT_CODE.test(c)) {
+      setCodeError(`Paste the ${where.code} from your ${GATEWAY_NAME[gateway]} dashboard, e.g. ${where.example}`);
+      return;
+    }
+    setCodeError(null);
     setBusy(true);
     try {
-      const next = await connectSettlement({ gateway, secretKey: key, ...(ownSubaccount ? { subaccountCode: code } : {}) });
-      setSecretKey("");
-      toast.success(`${GATEWAY_NAME[gateway]} connected`);
-      onConnected(next);
+      const next = await saveSettlement({ gateway, subaccountCode: c });
+      toast.success("Split payments set up");
+      onSaved(next);
     } catch (err) {
       const pe = toPortalError(err);
-      if (pe.code === "GATEWAY_KEY_REJECTED" || pe.code === "LIVE_KEY_REQUIRED" || pe.code === "VALIDATION_FAILED") {
-        setSecretKey("");
-        setKeyError(pe.message);
-      } else if (pe.code === "SUBACCOUNT_FAILED") {
-        // Keep the key so the merchant only has to add the subaccount code.
-        setOwnSubaccount(true);
-        setError(pe.message);
-      } else {
-        setError(pe.message);
-      }
+      if (pe.code === "VALIDATION_FAILED") setCodeError(pe.message);
+      else setError(pe.message);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Card className="mb-8">
-      <h2 className="text-base font-semibold">{info.connected ? "Replace your gateway key" : "Connect your payment gateway"}</h2>
-      <p className="mt-1 flex items-start gap-2 text-sm text-brand-ink-muted">
-        <Lock aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-        Riderr uses your key only to check payments to Riderr and Riderr&apos;s settlements. It&apos;s stored encrypted and never shown
-        again.
-      </p>
+    <Card className="mb-10">
+      <h2 className="text-base font-semibold">{info.connected ? "Change your split setup" : "Set up split payments"}</h2>
+      <p className="mt-1 text-sm text-brand-ink-muted">You do this once. It takes a few minutes in your gateway&apos;s dashboard.</p>
 
-      {!info.canConnect && (
-        <Notice tone="warning" className="mt-4">
-          Riderr can&apos;t take gateway keys right now. Contact Riderr to finish setting up settlement.
-        </Notice>
-      )}
-
-      <form onSubmit={submit} noValidate className="mt-5 max-w-xl space-y-4">
+      <form onSubmit={submit} noValidate className="mt-5 max-w-2xl space-y-6">
         <fieldset>
-          <legend className="dash-label">Gateway</legend>
-          <div className="grid grid-cols-2 gap-2">
+          <legend className="dash-label">Your payment gateway</legend>
+          <div className="grid max-w-md grid-cols-2 gap-2">
             {(Object.keys(GATEWAY_NAME) as Gateway[]).map((g) => (
               <label
                 key={g}
@@ -306,7 +246,7 @@ function ConnectForm({
                   checked={gateway === g}
                   onChange={() => {
                     setGateway(g);
-                    setKeyError(null);
+                    setCodeError(null);
                   }}
                   className="accent-[var(--brand-primary)]"
                 />
@@ -316,97 +256,43 @@ function ConnectForm({
           </div>
         </fieldset>
 
-        <FormField
-          label="Secret key"
-          htmlFor={`${ids}-key`}
-          error={keyError}
-          hint={
-            typedMode === "test" ? (
-              <span className="text-amber-700">This is a test key. Riderr&apos;s live service only accepts live keys.</span>
-            ) : (
-              <>From your {fmt.where}.</>
-            )
-          }
-        >
-          <input
-            id={`${ids}-key`}
-            type="password"
-            className="dash-input font-mono"
-            placeholder={fmt.placeholder}
-            value={secretKey}
-            onChange={(e) => {
-              setSecretKey(e.target.value);
-              setKeyError(null);
-            }}
-            autoComplete="off"
-            spellCheck={false}
-            autoCapitalize="off"
-            data-1p-ignore
-            data-lpignore="true"
-            aria-invalid={!!keyError}
-          />
-        </FormField>
-
-        <label className="flex cursor-pointer items-start gap-2.5 text-sm text-brand-ink-secondary">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4 accent-[var(--brand-primary)]"
-            checked={ownSubaccount}
-            onChange={(e) => {
-              setOwnSubaccount(e.target.checked);
-              setCodeError(null);
-            }}
-          />
-          <span>
-            I created Riderr&apos;s subaccount myself
-            <span className="block text-xs text-brand-ink-muted">Leave this off and Riderr creates it on your account for you.</span>
-          </span>
-        </label>
-
-        {ownSubaccount && (
-          <div className="space-y-4 rounded-md border border-brand-hairline bg-brand-canvas-soft/50 p-4">
-            {hasBank ? (
-              <div>
-                <p className="text-sm text-brand-ink-secondary">
-                  Create a subaccount in your {GATEWAY_NAME[gateway]} dashboard that pays into Riderr&apos;s account:
-                </p>
-                <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                  <Field label="Bank">
-                    {bank.bankName}
-                    {bank.bankCode && <span className="text-brand-ink-muted"> ({bank.bankCode})</span>}
-                  </Field>
-                  <Field label="Account number">
-                    <CopyText value={bank.accountNumber ?? ""} />
-                  </Field>
-                  <Field label="Account name">{bank.accountName ?? "—"}</Field>
-                </dl>
-              </div>
-            ) : (
-              <p className="text-sm text-brand-ink-secondary">Ask Riderr for its bank details, then create the subaccount with them.</p>
-            )}
-            <FormField label="Subaccount code" htmlFor={`${ids}-code`} error={codeError} hint={gateway === "paystack" ? "Starts with ACCT_" : "e.g. RS_..."}>
-              <input
-                id={`${ids}-code`}
-                className="dash-input font-mono"
-                value={subaccountCode}
-                onChange={(e) => {
-                  setSubaccountCode(e.target.value);
-                  setCodeError(null);
-                }}
-                placeholder={gateway === "paystack" ? "ACCT_..." : "RS_..."}
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={60}
-              />
-            </FormField>
-          </div>
-        )}
+        <ol className="space-y-5">
+          <Step n={1}>
+            <p>
+              In your <strong>{where.dashboard}</strong>, add a subaccount with this bank account. Name it{" "}
+              <strong>Riderr Deliveries</strong>.
+            </p>
+            <BankDetails bank={info.riderrBank} />
+          </Step>
+          <Step n={2}>
+            <p>Paste its {where.code} here.</p>
+            <div className="mt-3 max-w-md">
+              <FormField label={`Riderr's ${where.code}`} htmlFor={`${ids}-code`} error={codeError}>
+                <input
+                  id={`${ids}-code`}
+                  className="dash-input font-mono"
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value);
+                    setCodeError(null);
+                  }}
+                  placeholder={where.example}
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  maxLength={60}
+                  aria-invalid={!!codeError}
+                />
+              </FormField>
+            </div>
+          </Step>
+        </ol>
 
         {error && <Notice tone="danger">{error}</Notice>}
 
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" loading={busy} disabled={!info.canConnect}>
-            {info.connected ? "Save new key" : `Connect ${GATEWAY_NAME[gateway]}`}
+          <Button type="submit" loading={busy}>
+            Save
           </Button>
           {onCancel && (
             <Button variant="secondary" onClick={onCancel} disabled={busy}>
@@ -419,135 +305,41 @@ function ConnectForm({
   );
 }
 
-/* --------------------------- Payment checker -------------------------- */
-
-function PaymentChecker({ gateway }: { gateway: Gateway | null }) {
-  const ids = useId();
-  const [reference, setReference] = useState("");
-  const [fee, setFee] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ check: PaymentCheck; fee: number | null } | null>(null);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const ref = reference.trim();
-    if (!ref) {
-      setResult(null);
-      setError("Enter the payment reference from your gateway.");
-      return;
-    }
-    const f = fee.trim() ? Number(fee) : null;
-    if (f !== null && (!Number.isFinite(f) || f <= 0)) {
-      setResult(null);
-      setError("Enter the delivery fee in naira, e.g. 1630, or leave it empty.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      setResult({ check: await checkSettlementPayment(ref, f), fee: f });
-    } catch (err) {
-      setResult(null);
-      setError(toPortalError(err).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
+function Step({ n, children }: { n: number; children: React.ReactNode }) {
   return (
-    <Card className="mb-10">
-      <h2 className="text-base font-semibold">Payment checker</h2>
-      <p className="mt-1 text-sm text-brand-ink-muted">
-        Testing your checkout? Enter a payment reference to see what Riderr sees when your server sends the order.
-      </p>
-      <form onSubmit={submit} noValidate className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end">
-        <FormField label={gateway === "flutterwave" ? "Payment reference (tx_ref)" : "Payment reference"} htmlFor={`${ids}-ref`}>
-          <input
-            id={`${ids}-ref`}
-            className="dash-input font-mono"
-            value={reference}
-            onChange={(e) => setReference(e.target.value)}
-            placeholder={gateway === "flutterwave" ? "ORD-1001-abc" : "T685312322670591"}
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={120}
-          />
-        </FormField>
-        <FormField label="Delivery fee (₦)" htmlFor={`${ids}-fee`} optional>
-          <input
-            id={`${ids}-fee`}
-            inputMode="decimal"
-            className="dash-input"
-            value={fee}
-            onChange={(e) => setFee(e.target.value)}
-            placeholder="1630"
-          />
-        </FormField>
-        <Button type="submit" loading={busy}>
-          <Search aria-hidden className="size-4" />
-          Check
-        </Button>
-      </form>
-      {error && (
-        <Notice tone="danger" className="mt-4">
-          {error}
-        </Notice>
-      )}
-      {result && <CheckResult check={result.check} fee={result.fee} gateway={gateway} />}
-    </Card>
+    <li className="flex gap-3 text-sm text-brand-ink-secondary">
+      <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-canvas-soft text-xs font-semibold text-brand-ink">
+        {n}
+      </span>
+      <div className="min-w-0 flex-1 pt-0.5">{children}</div>
+    </li>
   );
 }
 
-/** What a live order with this payment would get, in the order the backend checks it. */
-function verdict(c: PaymentCheck, fee: number | null): { ok: boolean; text: string } {
-  if (!c.found) return { ok: false, text: "No payment with this reference on your gateway. An order would be refused (PAYMENT_NOT_FOUND)." };
-  if (!c.paid) return { ok: false, text: `Not paid (status: ${c.status ?? "unknown"}). An order would be refused (PAYMENT_NOT_SUCCESSFUL).` };
-  if (c.currency && c.currency !== "NGN") return { ok: false, text: "Not in naira. An order would be refused (PAYMENT_CURRENCY)." };
-  if (c.riderrShare === 0) return { ok: false, text: "Not split to Riderr. An order would be refused (SPLIT_MISSING)." };
-  if (c.enoughForFee === false) return { ok: false, text: "Riderr's share is less than the fee. An order would be refused (SPLIT_TOO_SMALL)." };
-  if (fee !== null && c.amount !== null && c.amount < fee) return { ok: false, text: "The payment is smaller than the fee. An order would be refused (SPLIT_TOO_SMALL)." };
-  if (c.riderrShare === null)
-    return { ok: true, text: "Paid. Your gateway doesn't show the split, so Riderr confirms it at settlement." };
-  if (fee === null) return { ok: true, text: "Paid and split to Riderr. Add the fee to check the share covers it." };
-  return { ok: true, text: "Paid and split to Riderr for at least the fee. An order with this payment would be accepted, unless it already paid for another delivery." };
-}
-
-function CheckResult({ check: c, fee, gateway }: { check: PaymentCheck; fee: number | null; gateway: Gateway | null }) {
-  const v = verdict(c, fee);
-  const money = (n: number | null) => (n === null ? "—" : c.currency && c.currency !== "NGN" ? `${n.toLocaleString()} ${c.currency}` : naira(n));
+function BankDetails({ bank }: { bank: RiderrBank }) {
+  if (!bank.accountNumber || !bank.bankName) {
+    return (
+      <Notice tone="warning" className="mt-3">
+        Riderr&apos;s bank details aren&apos;t available yet. Contact Riderr before setting this up.
+      </Notice>
+    );
+  }
   return (
-    <div className="mt-4 space-y-4" data-testid="check-result">
-      <Notice tone={v.ok ? "success" : "danger"}>{v.text}</Notice>
-      {c.found && (
-        <dl className="grid gap-4 text-sm sm:grid-cols-4">
-          <Field label="Status">
-            <StatusBadge tone={c.paid ? "success" : "danger"}>{c.status ?? "unknown"}</StatusBadge>
-          </Field>
-          <Field label="Amount">{money(c.amount)}</Field>
-          <Field label="Riderr's share">
-            {c.riderrShare === null ? (
-              <span className="text-brand-ink-muted">{gateway === "flutterwave" ? "Confirmed at settlement" : "Not shown"}</span>
-            ) : (
-              money(c.riderrShare)
-            )}
-          </Field>
-          <Field label="Covers the fee">
-            {c.enoughForFee === null ? (
-              <span className="text-brand-ink-muted">{fee === null ? "No fee entered" : "Can't tell yet"}</span>
-            ) : c.enoughForFee ? (
-              <span className="inline-flex items-center gap-1 text-emerald-700">
-                <Check aria-hidden className="size-3.5" /> Yes
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-red-700">
-                <X aria-hidden className="size-3.5" /> No
-              </span>
-            )}
-          </Field>
-        </dl>
+    <dl className="mt-3 grid gap-4 rounded-md border border-brand-hairline bg-brand-canvas-soft/50 p-4 sm:grid-cols-2" data-testid="riderr-bank">
+      <Field label="Bank">
+        {bank.bankName}
+        {bank.bankCode && <span className="text-brand-ink-muted"> (code {bank.bankCode})</span>}
+      </Field>
+      <Field label="Account number">
+        <CopyText value={bank.accountNumber} />
+      </Field>
+      <Field label="Account name">{bank.accountName ? <CopyText value={bank.accountName} /> : "—"}</Field>
+      {bank.bankCode && (
+        <Field label="Bank code">
+          <CopyText value={bank.bankCode} />
+        </Field>
       )}
-    </div>
+    </dl>
   );
 }
 
@@ -557,39 +349,75 @@ function SettlementsList() {
   const [statuses, setStatuses] = useState<SettlementStatus[]>([]);
   const [search, setSearch] = useState("");
   const [reference, setReference] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
-  const list = useLoad(() => listSettlements({ status: statuses, reference, page, limit: 25 }), [statuses.join(","), reference, page]);
-  const filtered = statuses.length > 0 || !!reference;
+  const list = useLoad(
+    () => listSettlements({ status: statuses, reference, from, to, page, limit: 25 }),
+    [statuses.join(","), reference, from, to, page],
+  );
+  const filtered = statuses.length > 0 || !!reference || !!from || !!to;
   const overdue = list.data?.items.some((r) => r.overdue);
+  const totalFees = list.data?.pagination.totalFees;
 
   return (
     <section aria-labelledby="settlements-heading">
-      <div className="mb-3 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+      <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h2 id="settlements-heading" className="text-base font-semibold">
             Fees paid by split
           </h2>
-          <p className="text-sm text-brand-ink-muted">Each live delivery paid by split, newest first: has Riderr&apos;s fee arrived?</p>
+          <p className="text-sm text-brand-ink-muted">
+            Each live delivery paid by split, newest first. Riderr confirms them against its bank statement.
+          </p>
         </div>
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setReference(search.trim());
-            setPage(1);
-          }}
-        >
-          <input
-            className="dash-input w-56 font-mono"
-            placeholder="Payment reference"
-            aria-label="Search by payment reference"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <Button type="submit" variant="secondary">
-            Search
-          </Button>
-        </form>
+        <div className="flex flex-wrap items-end gap-2">
+          <label>
+            <span className="dash-label">From</span>
+            <input
+              type="date"
+              className="dash-input"
+              value={from}
+              max={to || undefined}
+              onChange={(e) => {
+                setFrom(e.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
+          <label>
+            <span className="dash-label">To</span>
+            <input
+              type="date"
+              className="dash-input"
+              value={to}
+              min={from || undefined}
+              onChange={(e) => {
+                setTo(e.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setReference(search.trim());
+              setPage(1);
+            }}
+          >
+            <input
+              className="dash-input w-48 font-mono"
+              placeholder="Payment reference"
+              aria-label="Search by payment reference"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <Button type="submit" variant="secondary">
+              Search
+            </Button>
+          </form>
+        </div>
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
@@ -622,6 +450,8 @@ function SettlementsList() {
               setStatuses([]);
               setSearch("");
               setReference("");
+              setFrom("");
+              setTo("");
               setPage(1);
             }}
             className="ml-1 inline-flex h-8 items-center gap-1 px-2 text-[13px] font-medium text-brand-primary hover:underline"
@@ -634,7 +464,7 @@ function SettlementsList() {
 
       {overdue && (
         <Notice tone="warning" className="mb-4">
-          Some fees haven&apos;t reached Riderr after a few days. Riderr may contact you about these payments.
+          Riderr hasn&apos;t confirmed some fees after a few days. Check those payments were split to Riderr.
         </Notice>
       )}
 
@@ -644,16 +474,20 @@ function SettlementsList() {
         onRetry={() => list.reload()}
         empty={!list.data?.items.length}
         emptyTitle={filtered ? "Nothing matches these filters" : "No split payments yet"}
-        emptyBody={filtered ? undefined : "Live deliveries paid by split show up here, with whether Riderr's fee has arrived."}
+        emptyBody={filtered ? undefined : "Live deliveries paid by split show up here, with whether Riderr has received the fee."}
       >
+        {typeof totalFees === "number" && list.data && (
+          <p className="mb-2 text-sm text-brand-ink-muted" data-testid="total-fees">
+            {list.data.pagination.total} {list.data.pagination.total === 1 ? "fee" : "fees"}, {naira(totalFees)} in total
+          </p>
+        )}
         <TableWrap>
-          <table className="w-full min-w-[820px] border-collapse">
+          <table className="w-full min-w-[760px] border-collapse">
             <thead className="border-b border-brand-hairline bg-brand-canvas-soft/60">
               <tr>
                 <th className={th}>Date</th>
                 <th className={th}>Order</th>
                 <th className={th}>Payment</th>
-                <th className={cn(th, "text-right")}>Order total</th>
                 <th className={cn(th, "text-right")}>Riderr&apos;s fee</th>
                 <th className={th}>Status</th>
               </tr>
@@ -680,29 +514,28 @@ function SettlementsList() {
                       )}
                     </td>
                     <td className={td}>
-                      <span className="block font-mono text-xs">{r.paymentReference}</span>
-                      <span className="mt-0.5 block text-xs text-brand-ink-muted">
-                        {gatewayName(r.gateway)}
-                        {r.paidAt && ` · paid ${formatDate(r.paidAt)}`}
-                      </span>
-                    </td>
-                    <td className={cn(td, "text-right tabular-nums")}>{r.orderAmount === null ? "—" : naira(r.orderAmount)}</td>
-                    <td className={cn(td, "text-right tabular-nums")}>
-                      {naira(r.expectedFee)}
-                      {r.verifiedShare !== null && r.verifiedShare !== r.expectedFee && (
-                        <span className="mt-0.5 block text-xs text-brand-ink-muted">split {naira(r.verifiedShare)}</span>
+                      {r.paymentReference ? (
+                        <span className="block font-mono text-xs">{r.paymentReference}</span>
+                      ) : (
+                        <span className="block text-xs text-brand-ink-muted">No reference sent</span>
                       )}
+                      <span className="mt-0.5 block text-xs text-brand-ink-muted">{gatewayName(r.gateway)}</span>
                     </td>
+                    <td className={cn(td, "text-right tabular-nums")}>{naira(r.expectedFee)}</td>
                     <td className={td}>
                       <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
-                      {r.status === "settled" && r.settledAt && (
-                        <span className="mt-1 block text-xs text-brand-ink-muted">{formatDate(r.settledAt)}</span>
+                      {r.status === "settled" && (r.settledAt || r.bankReference) && (
+                        <span className="mt-1 block text-xs text-brand-ink-muted">
+                          {r.settledAt && formatDate(r.settledAt)}
+                          {r.settledAt && r.bankReference && " · "}
+                          {r.bankReference && `Bank ref ${r.bankReference}`}
+                        </span>
                       )}
                       {r.note && <span className="mt-1 block text-xs text-brand-ink-muted">{r.note}</span>}
                       {r.overdue && (
                         <span className="mt-1 flex items-center gap-1 text-xs text-amber-800">
                           <AlertTriangle aria-hidden className="size-3" />
-                          Riderr may contact you about this payment
+                          Check this payment was split to Riderr
                         </span>
                       )}
                     </td>
