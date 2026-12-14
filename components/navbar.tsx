@@ -5,21 +5,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 
-const scrollToSection = (sectionId: string) => {
-  const element = document.getElementById(sectionId);
-  if (element) {
-    element.scrollIntoView({ behavior: 'smooth' });
-  }
-};
-
+// Real links (not buttons), so search engines can follow them and pick sitelinks from them.
 const navItems = [
-  { label: 'Home', href: '/' },
-  { label: 'Features', id: 'features' },
-  { label: 'How it works', id: 'how-it-works' },
-  { label: 'FAQs', id: 'faqs' },
-  { label: 'About Us', href: '/about' },
-  { label: 'Developers', href: '/developers' },
-  { label: 'Contact', id: 'contact' },
+  { label: "Send a package", href: "/send-a-package" },
+  { label: "Become a Riderr", href: "/become-a-rider" },
+  { label: "For companies", href: "/logistics-companies" },
+  { label: "Developers", href: "/delivery-api" },
+  { label: "About", href: "/about" },
+  { label: "FAQs", href: "/#faqs" },
+  { label: "Contact", href: "/#contact" },
 ];
 
 export default function Navbar() {
@@ -44,7 +38,7 @@ export default function Navbar() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 sm:h-20">
           {/* LOGO */}
-          <div className="flex items-center gap-3">
+          <Link href="/" className="flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-primary">
             <Image
               className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg"
               width={40}
@@ -54,53 +48,42 @@ export default function Navbar() {
               priority
             />
             <span className="font-bold text-lg sm:text-xl text-brand-ink tracking-[-0.02em]">RIDERR</span>
-          </div>
+          </Link>
 
           {/* DESKTOP NAV LINKS */}
-          <nav className="hidden md:flex items-center gap-1">
+          <nav aria-label="Main" className="hidden xl:flex items-center gap-0.5">
             {navItems.map((item) => (
-              item.href ? (
-                <Link key={item.label} href={item.href}>
-                  <div className="px-4 py-2 text-[15px] font-medium text-brand-ink-muted hover:text-brand-primary rounded-lg transition-colors duration-150">
-                    {item.label}
-                  </div>
-                </Link>
-              ) : (
-                <button
-                  key={item.label}
-                  onClick={() => scrollToSection(item.id!)}
-                  className="px-4 py-2 text-[15px] font-medium text-brand-ink-muted hover:text-brand-primary rounded-lg transition-colors duration-150"
-                >
-                  {item.label}
-                </button>
-              )
+              <Link
+                key={item.label}
+                href={item.href}
+                className="px-3 py-2 text-[15px] font-medium text-brand-ink-muted hover:text-brand-primary rounded-lg transition-colors duration-150"
+              >
+                {item.label}
+              </Link>
             ))}
           </nav>
 
           {/* DESKTOP LOGIN & MOBILE MENU BUTTON */}
           <div className="flex items-center gap-3">
             <Link
-              href="/app"
-              className="hidden md:inline-flex items-center px-2 py-2 text-sm font-medium text-brand-ink hover:text-brand-primary transition-colors duration-150"
-            >
-              Web app
-            </Link>
-            <Link
               href="/login"
-              className="hidden sm:inline-flex items-center rounded-lg border border-brand-hairline bg-white px-4 py-2 text-sm font-medium text-brand-ink hover:border-brand-primary/40 hover:text-brand-primary transition-colors duration-150"
+              className="hidden sm:inline-flex items-center rounded-lg px-4 py-2 text-sm font-medium text-brand-ink hover:text-brand-primary transition-colors duration-150"
             >
               Log in
             </Link>
             <Link
               href="/signup"
-              className="hidden sm:inline-flex items-center rounded-full bg-brand-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-primary-active transition-colors duration-150"
+              className="inline-flex items-center rounded-full bg-brand-primary px-4 py-2 sm:px-5 sm:py-2.5 text-sm font-semibold text-white hover:bg-brand-primary-active transition-colors duration-150"
             >
-              Get Riderr free
+              Sign up<span className="hidden sm:inline">&nbsp;free</span>
             </Link>
 
             {/* MOBILE MENU BUTTON */}
             <motion.button
-              className="md:hidden p-2 rounded-lg hover:bg-brand-canvas-soft transition-colors"
+              type="button"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+              className="xl:hidden p-2 rounded-lg hover:bg-brand-canvas-soft transition-colors"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               whileTap={{ scale: 0.95 }}
             >
@@ -141,42 +124,27 @@ export default function Navbar() {
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.3, ease: "easeOut" }}
-              className="md:hidden border-t border-brand-hairline bg-white/95 backdrop-blur-sm"
+              className="xl:hidden border-t border-brand-hairline bg-white/95 backdrop-blur-sm"
             >
               <div className="px-4 py-6 space-y-2">
                 {navItems.map((item) => (
-                  item.href ? (
-                    <Link key={item.label} href={item.href} onClick={() => setMobileMenuOpen(false)}>
-                      <div className="block w-full text-left px-4 py-3 text-base font-medium text-brand-ink-muted hover:text-brand-primary rounded-lg transition-colors duration-150">
-                        {item.label}
-                      </div>
-                    </Link>
-                  ) : (
-                    <button
-                      key={item.label}
-                      onClick={() => {
-                        scrollToSection(item.id!);
-                        setMobileMenuOpen(false);
-                      }}
-                      className="block w-full text-left px-4 py-3 text-base font-medium text-brand-ink-muted hover:text-brand-primary rounded-lg transition-colors duration-150"
-                    >
-                      {item.label}
-                    </button>
-                  )
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block w-full text-left px-4 py-3 text-base font-medium text-brand-ink-muted hover:text-brand-primary rounded-lg transition-colors duration-150"
+                  >
+                    {item.label}
+                  </Link>
                 ))}
-                <Link href="/app" onClick={() => setMobileMenuOpen(false)}>
-                  <div className="w-full mt-2 text-center rounded-lg border border-brand-hairline px-6 py-3 text-base font-medium text-brand-ink">
-                    Open the web app
+                <Link href="/signup" onClick={() => setMobileMenuOpen(false)}>
+                  <div className="w-full mt-4 text-center rounded-full bg-brand-primary px-6 py-3 text-base font-semibold text-white">
+                    Sign up free
                   </div>
                 </Link>
                 <Link href="/login" onClick={() => setMobileMenuOpen(false)}>
-                  <div className="w-full mt-2 text-center rounded-lg border border-brand-hairline px-6 py-3 text-base font-medium text-brand-ink">
+                  <div className="w-full mt-2 text-center rounded-full border border-brand-hairline px-6 py-3 text-base font-medium text-brand-ink">
                     Log in
-                  </div>
-                </Link>
-                <Link href="/signup" onClick={() => setMobileMenuOpen(false)}>
-                  <div className="w-full mt-2 text-center rounded-full bg-brand-primary px-6 py-3 text-base font-semibold text-white">
-                    Get Riderr free
                   </div>
                 </Link>
               </div>

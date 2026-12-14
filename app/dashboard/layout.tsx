@@ -5,7 +5,7 @@ import { SidebarProvider, useSidebar } from "@/contexts/SidebarContext";
 import Sidebar from "@/components/Sidebar";
 import TopBar from "@/components/TopBar";
 import LoadingScreen from "@/components/LoadingScreen";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { cn } from "@/lib/utils";
 
@@ -13,19 +13,21 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   const { user, isLoading, isAuthenticated } = useAuth();
   const { isCollapsed } = useSidebar();
   const router = useRouter();
+  const pathname = usePathname() ?? "/dashboard";
 
   useEffect(() => {
     if (!isLoading) {
       if (!isAuthenticated) {
-        router.push("/login");
+        // Come back to the same page after logging in.
+        router.push(`/login?next=${encodeURIComponent(pathname)}`);
       } else if (user) {
         const allowedRoles = ["admin", "company_admin"];
         if (!allowedRoles.includes(user.role)) {
-          router.push("/unauthorized");
+          router.push("/login");
         }
       }
     }
-  }, [isLoading, isAuthenticated, user, router]);
+  }, [isLoading, isAuthenticated, user, router, pathname]);
 
   if (isLoading) return <LoadingScreen />;
   if (!isAuthenticated) return null;

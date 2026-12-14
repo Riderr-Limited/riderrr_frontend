@@ -1,336 +1,179 @@
-// app/auth/login/page.tsx
 "use client";
 
-import { useState, Suspense } from "react";
-import { useAuth } from "@/contexts/AuthContext";
-import { useRouter, useSearchParams } from "next/navigation";
+import axios from "axios";
 import Link from "next/link";
-import {
-  IconEye,
-  IconEyeOff,
-  IconMail,
-  IconLock,
-  IconLoader2,
-  IconPhone,
-} from "@tabler/icons-react";
-import Image from "next/image";
-import { Input } from "@/components/ui/Input";
-import { Button } from "@/components/ui/Button";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ArrowRight } from "lucide-react";
+import { AuthCard, AuthFrame } from "@/components/auth/AuthFrame";
+import { PasswordInput } from "@/components/app/auth/PasswordInput";
+import { Button, Notice } from "@/components/app/ui";
+import { useAuth } from "@/contexts/AuthContext";
+import { useSignIn, UnsupportedAccountError } from "@/lib/auth/sign-in";
+import { errorMessage } from "@/lib/app/api";
+import { useQueryParam } from "@/lib/app/hooks";
+import { readSession } from "@/lib/app/storage";
+import { readPortalSession } from "@/lib/portal/storage";
 
-function LoginFormContent() {
-  const [identifier, setIdentifier] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
-  const [isPhone, setIsPhone] = useState(false);
-  const [error, setError] = useState("");
+type ExistingSession = { key: string; name: string; kind: string; href: string };
 
-  const { login, isLoading } = useAuth(); // Get login function and isLoading from auth context
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const redirectTo = searchParams.get("redirect") || "/dashboard";
-
-  const checkIdentifierType = (value: string) => {
-    const cleanedValue = value.replace(/\s/g, "");
-    const phoneRegex = /^(?:\+234\d{10}|0\d{10})$/;
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (phoneRegex.test(cleanedValue)) {
-      setIsPhone(true);
-    } else if (emailRegex.test(value)) {
-      setIsPhone(false);
-    }
-  };
-
-  const validateIdentifier = (value: string): boolean => {
-    const cleanedValue = value.replace(/\s/g, "");
-    const phoneRegex = /^(?:\+234\d{10}|0\d{10})$/;
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    return phoneRegex.test(cleanedValue) || emailRegex.test(value);
-  };
-
-  const formatPhone = (phone: string): string => {
-    const cleaned = phone.replace(/[^\d+]/g, "");
-
-    if (cleaned.startsWith("0")) {
-      return cleaned.substring(0, 11);
-    }
-
-    if (cleaned.startsWith("234") && !cleaned.startsWith("+234")) {
-      return `+${cleaned.substring(0, 13)}`;
-    }
-
-    if (cleaned.startsWith("+234")) {
-      return cleaned.substring(0, 14);
-    }
-
-    return cleaned;
-  };
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-
-    if (!identifier.trim()) {
-      setError("Email or phone number is required");
-      return;
-    }
-
-    if (!password.trim()) {
-      setError("Password is required");
-      return;
-    }
-
-    if (!validateIdentifier(identifier)) {
-      setError(
-        isPhone
-          ? "Please enter a valid phone number (format: 08012345678 or +2348012345678)"
-          : "Please enter a valid email address",
-      );
-      return;
-    }
-
-    try {
-      let loginIdentifier = identifier.trim();
-
-      if (isPhone) {
-        loginIdentifier = formatPhone(identifier);
-      }
-
-      // Use the login function from auth context
-      await login({
-        emailOrPhone: loginIdentifier,
-        password,
-      });
-
-      // Get user data from localStorage after login
-      const userData = localStorage.getItem("user");
-      if (userData) {
-        const user = JSON.parse(userData);
-        
-        // Check if user role is company_admin
-        if (user.role !== "company_admin") {
-          // Logout the user
-          setError("This is the organization dashboard. Customers and riders can sign in to the Riderr web app or the mobile app.");
-          localStorage.removeItem("access_token");
-          localStorage.removeItem("refresh_token");
-          localStorage.removeItem("user");
-          return;
-        }
-      }
-
-      // If login is successful and role is company_admin, redirect
-      router.push(redirectTo);
-    } catch (error: unknown) {
-      console.error("Login error:", error);
-      if (
-        error &&
-        typeof error === "object" &&
-        "message" in error &&
-        typeof (error as { message?: string }).message === "string"
-      ) {
-        setError((error as { message: string }).message);
-      } else {
-        setError("Login failed. Please check your credentials.");
-      }
-    }
+function loginError(err: unknown): string {
+  if (err instanceof UnsupportedAccountError) return err.message;
+  if (axios.isAxiosError(err) && err.response?.status === 401) {
+    return "That email or phone number and password don't match. Check them and try again.";
   }
-
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-gray-100 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8 bg-white rounded-2xl shadow-xl p-8">
-        <div>
-          <div className="flex justify-center">
-            <div className="w-20 h-20 flex items-center justify-center">
-              <Image
-                src="/logo.png"
-                alt="logo"
-                width={70}
-                height={70}
-                className="rounded-lg"
-              />
-            </div>
-          </div>
-          <h2 className="mt-6 text-center text-2xl font-extrabold text-gray-900">
-            Welcome Back to Riderr
-          </h2>
-          <p className="mt-2 text-center text-sm text-gray-600">
-            Sign in to your account
-          </p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {error && (
-            <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-md">
-              <p className="font-medium">Error</p>
-              <p className="text-sm">{error}</p>
-              {error.includes("Riderr web app") && (
-                <Link href="/app/login" className="mt-2 inline-block text-sm font-medium text-brand-primary hover:underline">
-                  Go to the web app
-                </Link>
-              )}
-            </div>
-          )}
-
-          <div className="space-y-4">
-            <div>
-              <label
-                htmlFor="identifier"
-                className="block text-sm font-medium text-gray-700 mb-1"
-              >
-                Email or Phone Number
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  {isPhone ? (
-                    <IconPhone className="h-5 w-5 text-gray-400" />
-                  ) : (
-                    <IconMail className="h-5 w-5 text-gray-400" />
-                  )}
-                </div>
-                <Input
-                  id="identifier"
-                  name="identifier"
-                  type={isPhone ? "tel" : "email"}
-                  autoComplete={isPhone ? "tel" : "email"}
-                  required
-                  value={identifier}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setIdentifier(value);
-                    checkIdentifierType(value);
-                    setError("");
-                  }}
-                  className="pl-10 w-full"
-                  placeholder={
-                    isPhone
-                      ? "08012345678 or +2348012345678"
-                      : "you@example.com"
-                  }
-                  disabled={isLoading}
-                />
-              </div>
-              <p className="text-xs text-gray-500 mt-1">
-                Enter your registered email address or phone number
-              </p>
-            </div>
-
-            <div>
-              <label
-                htmlFor="password"
-                className="block text-sm font-medium text-gray-700 mb-1"
-              >
-                Password
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <IconLock className="h-5 w-5 text-gray-400" />
-                </div>
-                <Input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setError("");
-                  }}
-                  className="pl-10 pr-10 w-full"
-                  placeholder="••••••••"
-                  disabled={isLoading}
-                />
-                <button
-                  type="button"
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center"
-                  onClick={() => setShowPassword(!showPassword)}
-                  disabled={isLoading}
-                >
-                  {showPassword ? (
-                    <IconEyeOff className="h-5 w-5 text-gray-400 hover:text-gray-600" />
-                  ) : (
-                    <IconEye className="h-5 w-5 text-gray-400 hover:text-gray-600" />
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div className="flex items-center">
-              <input
-                id="remember-me"
-                name="remember-me"
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                disabled={isLoading}
-              />
-              <label
-                htmlFor="remember-me"
-                className="ml-2 block text-sm text-gray-900"
-              >
-                Remember me
-              </label>
-            </div>
-
-            <div className="text-sm">
-              <Link
-                href="/forgot-password"
-                className="font-medium text-blue-600 hover:text-blue-500"
-              >
-                Forgot your password?
-              </Link>
-            </div>
-          </div>
-
-          <div>
-            <Button
-              type="submit"
-              className="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={isLoading}
-            >
-              {isLoading ? (
-                <>
-                  <IconLoader2 className="animate-spin -ml-1 mr-2 h-4 w-4" />
-                  Signing in...
-                </>
-              ) : (
-                "Sign in"
-              )}
-            </Button>
-          </div>
-        </form>
-
-        <div className="mt-6 text-center">
-          <p className="text-sm text-gray-600">
-            Don&apos;t have an account?{" "}
-            <Link
-              href="/signup"
-              className="font-medium text-blue-600 hover:text-blue-500"
-            >
-              Sign up
-            </Link>
-          </p>
-        </div>
-      </div>
-    </div>
-  );
+  return errorMessage(err, "We couldn't log you in. Please try again.");
 }
 
-export default function LoginForm() {
+export default function LoginPage() {
+  const router = useRouter();
+  const signIn = useSignIn();
+  const { user: orgUser } = useAuth();
+  // ?next= from the web app and portal, ?redirect= from older dashboard links.
+  const nextParam = useQueryParam("next");
+  const redirectParam = useQueryParam("redirect");
+  const next = nextParam ?? redirectParam;
+  const reset = useQueryParam("reset") === "1";
+
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<ExistingSession[]>([]);
+
+  // Offer a one-click way back in for anyone already signed in on this browser.
+  useEffect(() => {
+    const found: ExistingSession[] = [];
+    const app = readSession();
+    if (app.accessToken && app.user && (app.user.role === "customer" || app.user.role === "driver")) {
+      const rider = app.user.role === "driver";
+      found.push({ key: "app", name: app.user.name, kind: rider ? "Rider" : "Customer", href: rider ? "/app/rider" : "/app" });
+    }
+    if (orgUser?.role === "company_admin") {
+      found.push({ key: "org", name: orgUser.company?.name || orgUser.name, kind: "Logistics company", href: "/dashboard" });
+    }
+    const portal = readPortalSession();
+    if (portal.accessToken && portal.user?.role === "merchant") {
+      found.push({ key: "portal", name: portal.user.name || portal.user.email || "Your account", kind: "Developer", href: "/developers" });
+    }
+    setSessions(found);
+  }, [orgUser]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!identifier.trim() || !password) {
+      setError("Enter your email or phone number and your password.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { href } = await signIn(identifier, password, next);
+      router.replace(href);
+    } catch (err) {
+      setError(loginError(err));
+      setBusy(false);
+    }
+  };
+
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-        </div>
+    <AuthFrame
+      headerAction={
+        <>
+          <span className="hidden sm:inline">New to Riderr? </span>
+          <Link href="/signup" className="font-medium text-brand-primary hover:underline">
+            Create an account
+          </Link>
+        </>
       }
     >
-      <LoginFormContent />
-    </Suspense>
+      <div className="mb-7 text-center">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Log in to Riderr</h1>
+        <p className="mt-2 text-sm text-brand-ink-muted">
+          One login for customers, riders, logistics companies and developers. We&apos;ll take you to the right place.
+        </p>
+      </div>
+
+      {sessions.length > 0 && (
+        <div className="mb-5 space-y-2">
+          <p className="text-[13px] font-medium text-brand-ink-secondary">Already logged in on this device</p>
+          {sessions.map((s) => (
+            <Link
+              key={s.key}
+              href={s.href}
+              className="flex items-center justify-between gap-3 rounded-lg border border-brand-hairline bg-white px-4 py-3 text-sm transition-colors hover:border-brand-primary/40"
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-medium text-brand-ink">Continue as {s.name}</span>
+                <span className="block text-xs text-brand-ink-muted">{s.kind} account</span>
+              </span>
+              <ArrowRight aria-hidden className="size-4 shrink-0 text-brand-primary" />
+            </Link>
+          ))}
+        </div>
+      )}
+
+      <AuthCard>
+        {reset && (
+          <Notice tone="success" className="mb-5">
+            Your password has been changed. Log in with the new one.
+          </Notice>
+        )}
+        <form onSubmit={submit} className="space-y-4" noValidate>
+          <div>
+            <label htmlFor="identifier" className="dash-label">
+              Email or phone number
+            </label>
+            <input
+              id="identifier"
+              className="dash-input h-11"
+              autoComplete="username"
+              inputMode="email"
+              autoFocus
+              value={identifier}
+              onChange={(e) => {
+                setIdentifier(e.target.value);
+                setError(null);
+              }}
+              placeholder="you@example.com or 08012345678"
+            />
+          </div>
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label htmlFor="password" className="dash-label mb-0">
+                Password
+              </label>
+              <Link href="/forgot-password" className="text-[13px] font-medium text-brand-primary hover:underline">
+                Forgot password?
+              </Link>
+            </div>
+            <PasswordInput
+              id="password"
+              value={password}
+              onChange={(v) => {
+                setPassword(v);
+                setError(null);
+              }}
+            />
+          </div>
+
+          {error && <Notice tone="danger">{error}</Notice>}
+
+          <Button type="submit" size="lg" block loading={busy}>
+            Log in
+          </Button>
+        </form>
+      </AuthCard>
+
+      <p className="mt-6 text-center text-sm text-brand-ink-muted">
+        Don&apos;t have an account?{" "}
+        <Link href="/signup" className="font-medium text-brand-primary hover:underline">
+          Sign up for free
+        </Link>
+      </p>
+      <p className="mt-2 text-center text-xs text-brand-ink-faint">
+        Riding for a logistics company? Log in with the details your company gave you.
+      </p>
+    </AuthFrame>
   );
 }

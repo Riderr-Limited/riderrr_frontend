@@ -8,6 +8,10 @@ export default function Hero() {
         <div className="flex flex-col items-center text-center space-y-10">
           {/* MAIN CONTENT */}
           <div className="space-y-6">
+            <p className="mx-auto inline-flex items-center gap-2 rounded-full border border-brand-hairline bg-white px-3.5 py-1.5 text-sm font-medium text-brand-ink-secondary">
+              <span aria-hidden className="size-2 rounded-full bg-emerald-500" />
+              Last-mile delivery, built in Kano
+            </p>
             <h1 className="text-5xl sm:text-6xl md:text-7xl font-bold leading-[1.02] tracking-[-0.03em] text-brand-ink">
               Fast, reliable logistics
               <br />
@@ -15,33 +19,33 @@ export default function Hero() {
             </h1>
 
             <p className="text-lg md:text-xl text-brand-ink-muted max-w-2xl leading-relaxed mx-auto">
-              Riderr connects customers, riders, and logistics companies on one
-              platform enabling instant delivery requests, smart rider matching,
-              and real-time operations.
+              Riderr makes local deliveries easier to request, manage and track.
+              One network connects customers and businesses with independent
+              riders and logistics companies nearby.
             </p>
           </div>
 
           {/* CTA BUTTONS */}
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
             <Link
-              href="#contact"
+              href="/signup"
               className="px-7 py-3.5 bg-brand-primary text-white font-semibold rounded-full hover:bg-brand-primary-active transition-colors duration-200"
             >
-              Get Started
+              Get started free
             </Link>
             <Link
-              href="/app"
+              href="/app/send"
               className="px-7 py-3.5 bg-white border border-brand-hairline text-brand-ink font-semibold rounded-full shadow-soft hover:border-brand-primary/40 transition-colors duration-200"
             >
-              Use the web app
-            </Link>
-            <Link
-              href="#how-it-works"
-              className="px-7 py-3.5 bg-white border border-brand-hairline text-brand-ink font-semibold rounded-full shadow-soft hover:border-brand-primary/40 transition-colors duration-200"
-            >
-              Learn More
+              Send a package
             </Link>
           </div>
+          <p className="-mt-4 text-sm text-brand-ink-muted">
+            Want to deliver, run a logistics company or use our API?{" "}
+            <Link href="#get-started" className="font-medium text-brand-primary hover:underline">
+              Find your account type
+            </Link>
+          </p>
 
           {/* STORE BUTTONS */}
           <div className="flex flex-col sm:flex-row gap-6 pt-6">

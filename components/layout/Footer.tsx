@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  FaFacebookF,
-  FaTwitter,
   FaLinkedinIn,
   FaInstagram,
   FaWhatsapp,
@@ -34,11 +32,21 @@ export default function Footer() {
               Connecting customers, riders, and logistics companies on one
               platform for fast, reliable, and affordable deliveries.
             </p>
+            <address className="not-italic space-y-1 text-sm text-brand-ink-muted">
+              <p>RIDERR NG LIMITED · Kano, Nigeria</p>
+              <p>
+                <a href="mailto:contact@riderr.ng" className="hover:text-brand-primary transition-colors">contact@riderr.ng</a>
+              </p>
+              <p>
+                <a href="tel:+2349026161292" className="hover:text-brand-primary transition-colors">+234 902 616 1292</a>
+              </p>
+            </address>
 
             {/* Socials */}
             <div className="flex gap-3">
               <a
                 href="https://www.linkedin.com/company/riderr-logistics/"
+                aria-label="Riderr on LinkedIn"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-9 h-9 bg-white rounded-lg flex items-center justify-center text-sm text-brand-ink-secondary border border-brand-hairline hover:text-brand-primary hover:border-brand-primary/40 transition-colors"
@@ -47,6 +55,7 @@ export default function Footer() {
               </a>
               <a
                 href="https://www.instagram.com/riderr.ng?utm_source=qr&igsh=MTJ0Mjd4aHBlODM0ZQ=="
+                aria-label="Riderr on Instagram"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-9 h-9 bg-white rounded-lg flex items-center justify-center text-sm text-brand-ink-secondary border border-brand-hairline hover:text-brand-primary hover:border-brand-primary/40 transition-colors"
@@ -55,6 +64,7 @@ export default function Footer() {
               </a>
               <a
                 href="https://wa.link/39ouwk"
+                aria-label="Chat with Riderr on WhatsApp"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-9 h-9 bg-white rounded-lg flex items-center justify-center text-sm text-brand-ink-secondary border border-brand-hairline hover:text-brand-primary hover:border-brand-primary/40 transition-colors"
@@ -64,51 +74,46 @@ export default function Footer() {
             </div>
           </div>
 
-          {/* Column 2: For Users */}
-          <div>
-            <h3 className="text-sm font-bold mb-5 text-brand-ink">For Users</h3>
-            <ul className="space-y-3">
-              {[
-                { label: "Request a Delivery", href: "#" },
-                { label: "Track Deliveries", href: "#" },
-                { label: "Pricing", href: "#" },
-                { label: "Help Center", href: "#" },
-              ].map((item) => (
-                <li key={item.label}>
-                  <Link
-                    href={item.href}
-                    className="text-brand-ink-muted hover:text-brand-primary transition-colors text-sm"
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Column 3: For Partners */}
-          <div>
-            <h3 className="text-sm font-bold mb-5 text-brand-ink">For Partners</h3>
-            <ul className="space-y-3">
-              {[
-                { label: "Become a Partner", href: "#" },
-                { label: "Partner Login", href: "/login" },
-                { label: "Register Riders", href: "#" },
-                { label: "Dashboard", href: "/dashboard" },
-                { label: "Developer Portal", href: "/developers" },
-                { label: "API Docs", href: "/developers/docs" },
-              ].map((item) => (
-                <li key={item.label}>
-                  <Link
-                    href={item.href}
-                    className="text-brand-ink-muted hover:text-brand-primary transition-colors text-sm"
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {/* Columns 2-3: by kind of account */}
+          {[
+            {
+              title: "Customers & riders",
+              links: [
+                { label: "Send a package", href: "/send-a-package" },
+                { label: "Track your deliveries", href: "/app/deliveries" },
+                { label: "Create a customer account", href: "/app/signup" },
+                { label: "Become a Riderr", href: "/become-a-rider" },
+                { label: "Help & FAQs", href: "/#faqs" },
+              ],
+            },
+            {
+              title: "Businesses & developers",
+              links: [
+                { label: "For logistics companies", href: "/logistics-companies" },
+                { label: "Register your company", href: "/signup/business" },
+                { label: "Company dashboard", href: "/dashboard" },
+                { label: "Delivery API", href: "/delivery-api" },
+                { label: "Developer portal", href: "/developers" },
+                { label: "API docs", href: "/developers/docs" },
+              ],
+            },
+          ].map((col) => (
+            <div key={col.title}>
+              <h3 className="text-sm font-bold mb-5 text-brand-ink">{col.title}</h3>
+              <ul className="space-y-3">
+                {col.links.map((item) => (
+                  <li key={item.label}>
+                    <Link
+                      href={item.href}
+                      className="text-brand-ink-muted hover:text-brand-primary transition-colors text-sm"
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
 
           {/* Column 4: Company */}
           <div>
@@ -116,8 +121,9 @@ export default function Footer() {
             <ul className="space-y-3">
               {[
                 { label: "About Us", href: "/about" },
-                { label: "How It Works", href: "#how-it-works" },
-                { label: "Contact Us", href: "#contact" },
+                { label: "How It Works", href: "/#how-it-works" },
+                { label: "Log in", href: "/login" },
+                { label: "Contact Us", href: "/#contact" },
                 { label: "Privacy Policy", href: "/privacy-policy" },
                 { label: "Terms & Conditions", href: "/terms-of-service" },
                 { label: "Delete My Account", href: "/account-deletion" },
@@ -168,7 +174,7 @@ export default function Footer() {
       <div className="w-full border-t border-brand-hairline text-center px-6 py-6">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <p className="text-sm text-brand-ink-faint">
-            © 2026 Riderr. All rights reserved.
+            © {new Date().getFullYear()} RIDERR NG LIMITED. All rights reserved.
           </p>
           <div className="flex items-center gap-6 text-sm text-brand-ink-faint">
             <Link href="/privacy-policy" className="hover:text-brand-primary transition-colors">

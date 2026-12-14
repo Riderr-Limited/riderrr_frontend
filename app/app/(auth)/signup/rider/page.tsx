@@ -11,6 +11,7 @@ import { useQueryParam } from "@/lib/app/hooks";
 import { apiCode, type VehicleType } from "@/lib/app/rider-api";
 import { useSession } from "@/lib/app/session";
 import { PHONE_HINT, isValidNigerianPhone, normalizeNigerianPhone } from "@/lib/app/format";
+import { AccountTypePill } from "@/components/auth/AuthFrame";
 
 const VEHICLES: { value: VehicleType; label: string }[] = [
   { value: "bike", label: "Bike" },
@@ -89,6 +90,7 @@ export default function RiderSignupPage() {
 
   return (
     <>
+      <AccountTypePill type="rider" />
       <h1 className="text-2xl font-semibold tracking-tight">Ride with Riderr</h1>
       <p className="mt-1.5 text-sm text-brand-ink-muted">Earn on your own schedule. After signing up you&apos;ll verify your NIN, take a selfie and upload your vehicle papers.</p>
 

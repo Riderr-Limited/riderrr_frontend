@@ -1,6 +1,7 @@
 "use client";
 
-import { FaPhoneAlt, FaWhatsapp, FaEnvelope } from "react-icons/fa";
+import { FaPhoneAlt, FaWhatsapp, FaEnvelope, FaMapMarkerAlt } from "react-icons/fa";
+import { API_BASE } from "@/lib/app/api";
 import { useState } from "react";
 
 export default function ContactUs() {
@@ -19,7 +20,7 @@ export default function ContactUs() {
 
     try {
       const res = await fetch(
-        "https://riderr-backend.onrender.com/api/contact",
+        `${API_BASE}/contact`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -53,8 +54,8 @@ export default function ContactUs() {
             </h2>
 
             <p className="text-brand-ink-muted text-lg max-w-xl">
-              Have questions, want to partner with us, or need support? Reach
-              out—we’re here to help you connect, deliver, and grow.
+              Questions about a delivery, joining as a rider or partner, or
+              connecting your shop to our API? Reach out and we&apos;ll help.
             </p>
 
             {/* Quick Contact Options */}
@@ -73,8 +74,9 @@ export default function ContactUs() {
               </a>
 
               <a
-                href="https://wa.me/09043238328"
+                href="https://wa.me/2349043238328"
                 target="_blank"
+                rel="noopener noreferrer"
                 className="flex items-center gap-4 p-5 bg-white border border-brand-hairline rounded-xl hover:shadow-soft transition-shadow duration-300"
               >
                 <div className="w-12 h-12 bg-gradient-to-br from-green-500 to-green-600 text-white rounded-xl flex items-center justify-center text-lg">
@@ -83,18 +85,31 @@ export default function ContactUs() {
                 <div>
                   <p className="font-semibold text-brand-ink">WhatsApp</p>
                   <p className="text-sm text-brand-ink-muted">
-                    Chat with our support team
+                    Chat with our support team · +234 904 323 8328
                   </p>
                 </div>
               </a>
 
-              <div className="flex items-center gap-4 p-5 bg-white border border-brand-hairline rounded-xl">
+              <a
+                href="mailto:contact@riderr.ng"
+                className="flex items-center gap-4 p-5 bg-white border border-brand-hairline rounded-xl hover:shadow-soft transition-shadow duration-300"
+              >
                 <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-purple-600 text-white rounded-xl flex items-center justify-center text-lg">
                   <FaEnvelope />
                 </div>
                 <div>
                   <p className="font-semibold text-brand-ink">Email</p>
                   <p className="text-sm text-brand-ink-muted">contact@riderr.ng</p>
+                </div>
+              </a>
+
+              <div className="flex items-center gap-4 p-5 bg-white border border-brand-hairline rounded-xl">
+                <div className="w-12 h-12 bg-gradient-to-br from-orange-400 to-orange-500 text-white rounded-xl flex items-center justify-center text-lg">
+                  <FaMapMarkerAlt />
+                </div>
+                <div>
+                  <p className="font-semibold text-brand-ink">Location</p>
+                  <p className="text-sm text-brand-ink-muted">RIDERR NG LIMITED · Kano, Nigeria</p>
                 </div>
               </div>
             </div>

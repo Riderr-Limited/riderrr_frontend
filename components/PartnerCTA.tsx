@@ -74,10 +74,10 @@ export function PartnerCTA() {
 
           {/* CTA Button */}
           <Link
-            href="/signup"
+            href="/signup/business"
             className="inline-flex items-center gap-2 bg-white text-brand-ink font-semibold px-7 py-3.5 rounded-full hover:bg-white/90 transition-colors duration-200"
           >
-            Become a Partner
+            Register your company
             <ArrowRightIcon className="w-5 h-5" />
           </Link>
         </motion.div>

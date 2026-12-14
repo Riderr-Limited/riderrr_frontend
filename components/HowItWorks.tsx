@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import Link from "next/link";
 
 // Custom SVG Icons
 const MapPinIcon = ({ className }: { className?: string }) => (
@@ -38,41 +39,41 @@ const ArrowRightIcon = ({ className }: { className?: string }) => (
 const steps = [
   {
     step: "01",
-    title: "Request a Delivery",
+    title: "Request a delivery",
     description:
-      "Enter pickup and drop-off details. Riderr instantly scans nearby riders and logistics partners.",
+      "Enter the pickup and drop-off, the recipient's details and what you're sending. Book now or schedule it for later.",
     icon: MapPinIcon,
     color: "from-blue-500 to-blue-600",
   },
   {
     step: "02",
-    title: "Smart Rider Matching",
+    title: "See the price and pay",
     description:
-      "Our system matches you with the most efficient rider based on distance, availability, and pricing.",
-    icon: UserGroupIcon,
+      "Riderr works out an upfront price from the distance. Pay securely by card, bank transfer, OPay or USSD.",
+    icon: CheckCircleIcon,
     color: "from-purple-500 to-purple-600",
   },
   {
     step: "03",
-    title: "Track in Real Time",
+    title: "A nearby rider accepts",
     description:
-      "Follow your delivery live from pickup to drop-off with real-time status updates.",
-    icon: EyeIcon,
+      "Available riders close to your pickup, independent or from partner logistics companies, are notified and one accepts the job.",
+    icon: UserGroupIcon,
     color: "from-orange-400 to-orange-500",
   },
   {
     step: "04",
-    title: "Delivered & Completed",
+    title: "Track it to the door",
     description:
-      "Confirm delivery, rate the rider, and keep records — seamless and transparent.",
-    icon: CheckCircleIcon,
+      "Follow the rider live as they update each stage. Confirm the handover, rate the rider, and keep the record.",
+    icon: EyeIcon,
     color: "from-green-500 to-green-600",
   },
 ];
 
 export default function HowItWorks() {
   return (
-    <section id="how-it-works" className="py-24 bg-brand-canvas-soft relative overflow-hidden">
+    <section id="how-it-works" className="py-24 bg-brand-canvas-soft relative overflow-hidden scroll-mt-20">
       <div className="max-w-7xl mx-auto px-6 relative z-10">
         {/* SECTION HEADER */}
         <motion.div
@@ -88,8 +89,7 @@ export default function HowItWorks() {
             <span className="text-brand-primary">fast delivery</span>
           </h2>
           <p className="mt-5 text-brand-ink-muted text-lg max-w-2xl mx-auto">
-            From request to delivery, Riderr simplifies logistics with speed,
-            transparency, and intelligent automation.
+            Riderr handles the matching, pricing, tracking and records in between, so you only have to say what&apos;s going where.
           </p>
         </motion.div>
 
@@ -136,10 +136,16 @@ export default function HowItWorks() {
           viewport={{ once: true }}
           className="text-center mt-14"
         >
-          <button className="inline-flex items-center gap-2 bg-brand-primary text-white font-semibold px-7 py-3.5 rounded-full hover:bg-brand-primary-active transition-colors duration-200">
-            Get Started Now
+          <Link
+            href="/app/send"
+            className="inline-flex items-center gap-2 bg-brand-primary text-white font-semibold px-7 py-3.5 rounded-full hover:bg-brand-primary-active transition-colors duration-200"
+          >
+            Send your first package
             <ArrowRightIcon className="w-5 h-5" />
-          </button>
+          </Link>
+          <p className="mt-4 text-sm text-brand-ink-muted">
+            New to Riderr? You&apos;ll create a free account on the way.
+          </p>
         </motion.div>
       </div>
     </section>

@@ -15,32 +15,32 @@ export default function CallToAction() {
             </h2>
 
             <p className="text-brand-ink-muted text-lg leading-relaxed max-w-xl">
-              Request deliveries in seconds, connect with nearby riders at the
-              best cost, or partner with us to manage riders and deliveries
-              efficiently—all in one powerful platform.
+              Send a package with an upfront price and follow it to the door,
+              earn as a rider, or bring your logistics company onto the
+              network. It all happens in one place.
             </p>
 
             {/* CTA Buttons */}
             <div className="flex flex-wrap gap-3 pt-2">
               <Link
-                href="#download"
+                href="/signup"
                 className="px-7 py-3.5 bg-brand-primary text-white font-semibold rounded-full hover:bg-brand-primary-active transition-colors duration-200"
               >
-                Download the App
+                Create a free account
               </Link>
 
               <Link
-                href="/app"
+                href="/app/send"
                 className="px-7 py-3.5 bg-white border border-brand-hairline text-brand-ink font-semibold rounded-full shadow-soft hover:border-brand-primary/40 transition-colors duration-200"
               >
-                Use it on the web
+                Send a package on the web
               </Link>
 
               <Link
-                href="#partners"
+                href="/become-a-rider"
                 className="px-7 py-3.5 bg-white border border-brand-hairline text-brand-ink font-semibold rounded-full shadow-soft hover:border-brand-primary/40 transition-colors duration-200"
               >
-                Become a Partner
+                Become a Riderr
               </Link>
             </div>
 
