@@ -9,7 +9,7 @@ import { FormField } from "@/components/portal/kit";
 import { toPortalError } from "@/lib/portal/api";
 import { MAX_PAYMENT, MIN_PAYMENT, naira } from "@/lib/portal/format";
 import { startPayment } from "@/lib/portal/services";
-import type { PaymentRequest } from "@/lib/portal/types";
+import type { BillingMode, BillingPeriod, PaymentRequest } from "@/lib/portal/types";
 
 /** Where Flutterwave sends the merchant back after checkout. */
 export const PAYMENT_RETURN_PATH = "/developers/billing/payment";
@@ -212,5 +212,88 @@ export function TopUpDialog({
         </div>
       </form>
     </Modal>
+  );
+}
+
+/* --------------------------- How you pay ---------------------------- */
+
+const MODE_CHOICES: { value: BillingMode; title: string; body: string }[] = [
+  { value: "prepaid", title: "Prepaid", body: "Fund your delivery wallet, and each delivery is deducted automatically." },
+  { value: "postpaid", title: "Postpaid", body: "Send deliveries now, and get an invoice every week or month." },
+];
+
+/** Prepaid / Postpaid cards, plus Weekly / Monthly for postpaid. Used on sign-up and on Billing. */
+export function BillingChoice({
+  mode,
+  period,
+  onMode,
+  onPeriod,
+  disabled = false,
+  idPrefix = "billing",
+}: {
+  mode: BillingMode;
+  period: BillingPeriod;
+  onMode: (m: BillingMode) => void;
+  onPeriod: (p: BillingPeriod) => void;
+  disabled?: boolean;
+  idPrefix?: string;
+}) {
+  return (
+    <div className="space-y-3">
+      <div role="radiogroup" aria-label="How you pay" className="grid gap-2 sm:grid-cols-2">
+        {MODE_CHOICES.map((c) => (
+          <button
+            key={c.value}
+            type="button"
+            role="radio"
+            aria-checked={mode === c.value}
+            disabled={disabled}
+            data-testid={`${idPrefix}-${c.value}`}
+            onClick={() => onMode(c.value)}
+            className={cn(
+              "rounded-lg border px-3.5 py-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+              mode === c.value ? "border-brand-primary bg-brand-primary/5" : "border-brand-hairline hover:bg-brand-canvas-soft",
+            )}
+          >
+            <span className="flex items-center gap-2 text-sm font-medium text-brand-ink">
+              <span
+                aria-hidden
+                className={cn(
+                  "inline-flex size-4 items-center justify-center rounded-full border",
+                  mode === c.value ? "border-brand-primary" : "border-brand-hairline",
+                )}
+              >
+                {mode === c.value && <span className="size-2 rounded-full bg-brand-primary" />}
+              </span>
+              {c.title}
+            </span>
+            <span className="mt-1 block text-[13px] text-brand-ink-muted">{c.body}</span>
+          </button>
+        ))}
+      </div>
+      {mode === "postpaid" && (
+        <div role="radiogroup" aria-label="Invoice period" className="flex items-center gap-2 text-sm">
+          <span className="text-brand-ink-muted">Invoice me</span>
+          {(["weekly", "monthly"] as BillingPeriod[]).map((p) => (
+            <button
+              key={p}
+              type="button"
+              role="radio"
+              aria-checked={period === p}
+              disabled={disabled}
+              onClick={() => onPeriod(p)}
+              className={cn(
+                "h-8 rounded-full border px-3 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                period === p
+                  ? "border-brand-primary bg-brand-primary/10 font-medium text-brand-primary-active"
+                  : "border-brand-hairline text-brand-ink-muted hover:bg-brand-canvas-soft",
+              )}
+            >
+              {p === "weekly" ? "Weekly" : "Monthly"}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

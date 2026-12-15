@@ -100,6 +100,8 @@ export const usePortalSession = create<PortalSessionState>((set, get) => ({
     if (data.website?.trim()) body.website = data.website.trim();
     if (data.businessAddress?.trim()) body.businessAddress = data.businessAddress.trim();
     if (data.cacNumber?.trim()) body.cacNumber = data.cacNumber.trim();
+    if (data.billingMode) body.billingMode = data.billingMode;
+    if (data.billingMode === "postpaid" && data.billingPeriod) body.billingPeriod = data.billingPeriod;
     try {
       const res = await portalApi.post("/merchant/signup", body);
       return { merchant: res.data.data.merchant as MerchantAccount, message: res.data.message };

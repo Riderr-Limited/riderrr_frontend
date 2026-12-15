@@ -73,6 +73,8 @@ export interface MerchantAccount {
   billingMode?: BillingMode;
   billingPeriod?: BillingPeriod;
   paymentTermsDays?: number;
+  /** Riderr fixed the billing settings: the merchant can't change them. */
+  billingLocked?: boolean;
   /** The merchant's own commission, added on top of Riderr's fee in quotes. */
   commission?: Commission;
   creditLimit: number;
@@ -100,6 +102,8 @@ export interface MerchantSignup {
   website?: string;
   businessAddress?: string;
   cacNumber?: string;
+  billingMode?: BillingMode;
+  billingPeriod?: BillingPeriod;
 }
 
 export interface NewKey {
@@ -278,6 +282,15 @@ export interface MerchantRates {
 
 export type BillingMode = "prepaid" | "postpaid";
 export type BillingPeriod = "weekly" | "monthly";
+
+/** GET/PUT /merchant/billing/settings. The merchant changes billingMode and billingPeriod only. */
+export interface BillingSettings {
+  billingMode: BillingMode;
+  billingPeriod: BillingPeriod;
+  paymentTermsDays: number;
+  creditLimit: number;
+  billingLocked: boolean;
+}
 
 export interface PostpaidSummary {
   period: BillingPeriod;

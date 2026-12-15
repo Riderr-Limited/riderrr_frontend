@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { Button, Spinner } from "@/components/app/ui";
 import { PayButton, forgetPendingPayment, readPendingPayment } from "@/components/portal/billing";
@@ -30,18 +31,24 @@ function cleanReference(ref: string | null): string | null {
 
 const noSubscribe = () => () => {};
 
-/** ?tx_ref (Flutterwave adds it), else the checkout this tab just opened. */
-function clientReference(): string {
-  return cleanReference(new URLSearchParams(window.location.search).get("tx_ref")) ?? cleanReference(readPendingPayment()) ?? "";
+export default function PaymentReturnPage() {
+  return (
+    <Suspense fallback={null}>
+      <PaymentReturn />
+    </Suspense>
+  );
 }
 
 /**
  * Where Flutterwave sends the merchant back. Never trusts ?status= in the URL:
  * asks the backend (which asks Flutterwave) every 5 seconds for up to a minute.
  */
-export default function PaymentReturnPage() {
+function PaymentReturn() {
   // undefined until the client has rendered (no query string on the server), then "" if there's none.
-  const reference = useSyncExternalStore(noSubscribe, clientReference, () => undefined);
+  // ?tx_ref (Flutterwave adds it), else the checkout this tab just opened (sessionStorage, client only).
+  const txRef = cleanReference(useSearchParams()?.get("tx_ref") ?? null);
+  const stored = useSyncExternalStore(noSubscribe, () => cleanReference(readPendingPayment()) ?? "", () => undefined);
+  const reference = txRef ?? stored;
   const [state, setState] = useState<State>({ kind: "checking" });
   const loop = useRef(0);
 

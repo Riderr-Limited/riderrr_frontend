@@ -5,6 +5,9 @@ import { portalApi, toPortalError } from "./api";
 import type {
   AccountUpdate,
   Billing,
+  BillingMode,
+  BillingPeriod,
+  BillingSettings,
   Commission,
   Delivery,
   DeliveryCodes,
@@ -183,6 +186,12 @@ export const saveCommission = (input: Commission) => call<Commission>(() => port
 /* ------------------------------ Billing ----------------------------- */
 
 export const getBilling = () => call<Billing>(() => portalApi.get("/merchant/billing"));
+
+export const getBillingSettings = () => call<BillingSettings>(() => portalApi.get("/merchant/billing/settings"));
+
+/** Switch prepaid/postpaid or the invoice period. Returns the settings plus the billing summary. */
+export const saveBillingSettings = (input: { billingMode?: BillingMode; billingPeriod?: BillingPeriod }) =>
+  callWithMessage<BillingSettings & Billing>(() => portalApi.put("/merchant/billing/settings", input));
 
 export const listLedger = (filters: { type?: LedgerType[]; from?: string; to?: string; page?: number; limit?: number } = {}) =>
   paged<LedgerEntry>("/merchant/billing/ledger", {

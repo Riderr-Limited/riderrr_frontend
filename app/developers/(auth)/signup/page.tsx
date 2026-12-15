@@ -7,6 +7,8 @@ import { Button, Notice } from "@/components/app/ui";
 import { PasswordInput } from "@/components/app/auth/PasswordInput";
 import { AuthHeading, VerifyEmailForm } from "@/components/portal/auth";
 import { FormField } from "@/components/portal/kit";
+import { BillingChoice } from "@/components/portal/billing";
+import type { BillingMode, BillingPeriod } from "@/lib/portal/types";
 import { toPortalError } from "@/lib/portal/api";
 import { NG_PHONE, cleanPhone, isFullUrl } from "@/lib/portal/format";
 import { usePortalSession } from "@/lib/portal/session";
@@ -21,6 +23,8 @@ type Fields = {
   website: string;
   businessAddress: string;
   cacNumber: string;
+  billingMode: BillingMode;
+  billingPeriod: BillingPeriod;
 };
 
 const EMPTY: Fields = {
@@ -32,6 +36,8 @@ const EMPTY: Fields = {
   website: "",
   businessAddress: "",
   cacNumber: "",
+  billingMode: "prepaid",
+  billingPeriod: "monthly",
 };
 
 function validate(f: Fields): Partial<Record<keyof Fields, string>> {
@@ -176,6 +182,18 @@ export default function PortalSignupPage() {
             }}
           />
         </FormField>
+
+        <div className="border-t border-brand-hairline pt-4">
+          <p className="dash-label">How you&apos;ll pay Riderr</p>
+          <BillingChoice
+            idPrefix="signup-billing"
+            mode={f.billingMode}
+            period={f.billingPeriod}
+            onMode={(m) => setF((prev) => ({ ...prev, billingMode: m }))}
+            onPeriod={(p) => setF((prev) => ({ ...prev, billingPeriod: p }))}
+          />
+          <p className="mt-2 text-xs text-brand-ink-muted">You can change this later in the portal. Test deliveries are always free.</p>
+        </div>
 
         <div className="border-t border-brand-hairline pt-4">
           <p className="mb-3 text-sm text-brand-ink-muted">

@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import React, { useEffect, useState } from "react";
-import { CreditCard, ExternalLink, Info, Plus, X } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import React, { Suspense, useEffect, useState } from "react";
+import { CreditCard, ExternalLink, Info, Lock, Plus, X } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ListState } from "@/components/app/ListState";
 import { Button, Notice, StatusBadge } from "@/components/app/ui";
-import { PayButton, TopUpDialog } from "@/components/portal/billing";
+import { BillingChoice, PayButton, TopUpDialog } from "@/components/portal/billing";
 import { Card, PageHeader, Pager, TableWrap, td, th } from "@/components/portal/kit";
 import { usePortalAccount } from "@/lib/portal/account";
-import { useQueryParam } from "@/lib/app/hooks";
+import { toPortalError } from "@/lib/portal/api";
 import {
   INVOICE_STATUS,
   LEDGER_TYPE,
@@ -26,25 +27,31 @@ import {
   typicalFee,
 } from "@/lib/portal/format";
 import { useLoad } from "@/lib/portal/hooks";
-import { getBilling, getRates, listInvoices, listLedger, listPayments } from "@/lib/portal/services";
-import type { Billing, InvoiceStatus, LedgerType } from "@/lib/portal/types";
+import { getBilling, getBillingSettings, getRates, listInvoices, listLedger, listPayments, saveBillingSettings } from "@/lib/portal/services";
+import type { Billing, BillingMode, BillingPeriod, InvoiceStatus, LedgerType } from "@/lib/portal/types";
+
+/** Flutterwave's default return page is /billing: hand ?tx_ref to the payment page. */
+function ReturnFromCheckout() {
+  const router = useRouter();
+  const txRef = useSearchParams()?.get("tx_ref");
+  useEffect(() => {
+    if (txRef) router.replace(`/developers/billing/payment?tx_ref=${encodeURIComponent(txRef)}`);
+  }, [txRef, router]);
+  return null;
+}
 
 export default function BillingPage() {
-  const router = useRouter();
-  const { account } = usePortalAccount();
+  const { account, reload: reloadAccount } = usePortalAccount();
   const billing = useLoad(() => getBilling(), []);
   const rates = useLoad(() => getRates(), []);
   const b = billing.data;
   const mode = b ? billingModeOf(b) : (account?.billingMode ?? null);
 
-  // Flutterwave's default return page is /billing: hand the reference to the payment page.
-  const txRef = useQueryParam("tx_ref");
-  useEffect(() => {
-    if (txRef) router.replace(`/developers/billing/payment?tx_ref=${encodeURIComponent(txRef)}`);
-  }, [txRef, router]);
-
   return (
     <>
+      <Suspense fallback={null}>
+        <ReturnFromCheckout />
+      </Suspense>
       <PageHeader
         title="Billing"
         description={
@@ -84,6 +91,13 @@ export default function BillingPage() {
 
       {b && (mode === "postpaid" ? <Postpaid b={b} /> : <Prepaid b={b} minimumFare={rates.data?.minimumFare} />)}
 
+      <HowYouPay
+        onChanged={() => {
+          billing.reload();
+          reloadAccount();
+        }}
+      />
+
       {b && (
         <Card className="mb-10">
           <h2 className="mb-3 text-sm font-semibold">All-time totals</h2>
@@ -100,6 +114,156 @@ export default function BillingPage() {
       <Payments />
       <Statement />
     </>
+  );
+}
+
+/* ----------------------------- How you pay ----------------------------- */
+
+function HowYouPay({ onChanged }: { onChanged: () => void }) {
+  const settings = useLoad(() => getBillingSettings(), []);
+  const saved = settings.data;
+  // Unsaved choice; null until the merchant changes something.
+  const [draft, setDraft] = useState<{ mode: BillingMode; period: BillingPeriod } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ message: string; owed?: number } | null>(null);
+
+  if (!saved) {
+    return settings.error ? (
+      <Notice tone="danger" className="mb-6">
+        {settings.error}{" "}
+        <button type="button" className="font-medium underline" onClick={() => settings.reload()}>
+          Retry
+        </button>
+      </Notice>
+    ) : (
+      <Card className="mb-6">
+        <div className="dash-skeleton h-24" />
+      </Card>
+    );
+  }
+
+  const mode = draft?.mode ?? saved.billingMode;
+  const period = draft?.period ?? saved.billingPeriod;
+  const changed = mode !== saved.billingMode || (mode === "postpaid" && period !== saved.billingPeriod);
+  const locked = saved.billingLocked;
+
+  const choose = (next: { mode: BillingMode; period: BillingPeriod }) => {
+    setDraft(next);
+    setError(null);
+  };
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const body =
+        mode !== saved.billingMode
+          ? { billingMode: mode, ...(mode === "postpaid" ? { billingPeriod: period } : {}) }
+          : { billingPeriod: period };
+      const { data, message } = await saveBillingSettings(body);
+      settings.setData({
+        billingMode: data.billingMode,
+        billingPeriod: data.billingPeriod,
+        paymentTermsDays: data.paymentTermsDays,
+        creditLimit: data.creditLimit,
+        billingLocked: data.billingLocked,
+      });
+      setDraft(null);
+      toast.success(message ?? "Billing settings saved");
+      onChanged();
+    } catch (e) {
+      const pe = toPortalError(e);
+      if (pe.code === "BALANCE_OUTSTANDING") {
+        const owed = Number(pe.data?.owed);
+        setError({ message: pe.message, owed: Number.isFinite(owed) ? owed : undefined });
+      } else if (pe.code === "BILLING_LOCKED") {
+        setError({ message: pe.message });
+        setDraft(null);
+        settings.reload();
+      } else {
+        setError({ message: pe.message });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const periodWord = period === "weekly" ? "week" : "month";
+
+  return (
+    <Card className="mb-6">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold">How you pay</h2>
+          <p className="mt-0.5 text-sm text-brand-ink-muted">
+            {locked ? "Set by Riderr. Contact Riderr to change it." : "Choose how you pay Riderr. You can change it at any time."}
+          </p>
+        </div>
+        {locked && (
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-brand-ink-muted" data-testid="billing-locked">
+            <Lock aria-hidden className="size-3.5" />
+            Set by Riderr
+          </span>
+        )}
+      </div>
+
+      <BillingChoice
+        mode={mode}
+        period={period}
+        disabled={locked || busy}
+        onMode={(m) => choose({ mode: m, period })}
+        onPeriod={(p) => choose({ mode, period: p })}
+      />
+
+      {mode === "postpaid" && (
+        <p className="mt-3 text-sm text-brand-ink-muted">
+          Invoices are due {saved.paymentTermsDays === 0 ? "when they're issued" : `${saved.paymentTermsDays} days after they're issued`}
+          {saved.creditLimit > 0 ? `, with a credit limit of ${naira(saved.creditLimit)}` : ""}. Riderr sets the payment terms and credit
+          limit. An overdue invoice pauses new live deliveries until it&apos;s paid.
+        </p>
+      )}
+
+      {changed && (
+        <Notice tone="info" className="mt-4">
+          {mode === "postpaid"
+            ? `From the moment you save, your live deliveries are invoiced at the end of each ${periodWord}. Any wallet balance you have left is used against your first charges.`
+            : mode !== saved.billingMode
+              ? "You'll need money in your wallet before you send live deliveries. You can switch back to prepaid only once nothing is owed."
+              : `Your invoices will be issued each ${periodWord}.`}
+        </Notice>
+      )}
+
+      {error && (
+        <Notice tone="danger" className="mt-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span data-testid="billing-settings-error">{error.message}</span>
+            {error.owed !== undefined && error.owed >= MIN_PAYMENT && (
+              <PayButton request={{}} size="sm" className="shrink-0">
+                Pay {naira(error.owed)} now
+              </PayButton>
+            )}
+          </div>
+        </Notice>
+      )}
+
+      {!locked && changed && (
+        <div className="mt-4 flex justify-end gap-2">
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              setDraft(null);
+              setError(null);
+            }}
+          >
+            Cancel
+          </Button>
+          <Button onClick={save} loading={busy} data-testid="save-billing-settings">
+            {mode !== saved.billingMode ? `Switch to ${mode}` : "Save"}
+          </Button>
+        </div>
+      )}
+    </Card>
   );
 }
 
