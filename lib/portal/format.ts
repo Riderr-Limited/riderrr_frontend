@@ -101,7 +101,8 @@ export const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: Tone }
 
 /** Online payments to Riderr, as the backend allows them. */
 export const MIN_PAYMENT = 100;
-export const MAX_PAYMENT = 10_000_000;
+/** Per online payment; more is paid in parts (or by bank transfer). */
+export const MAX_PAYMENT = 100_000;
 
 /** Billing days run in Lagos time. */
 export function lagosDate(value?: string | null, withYear = true): string {

@@ -83,7 +83,7 @@ export default function DeliveryDetailPage() {
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => setShowCodes(true)}>
             <KeyRound aria-hidden className="size-4" />
-            Show codes
+            Delivery code
           </Button>
           <Link href={`/developers/webhooks?deliveryId=${d.id}`} className="dash-btn dash-btn-secondary">
             <Webhook aria-hidden className="size-4" />
@@ -291,18 +291,26 @@ function Timeline({ d }: { d: Delivery }) {
 
 function CodesModal({ mode, id, onClose }: { mode: Mode; id: string; onClose: () => void }) {
   const codes = useLoad<DeliveryCodes>(() => getDeliveryCodes(mode, id), [mode, id]);
+  // Merchant deliveries have a drop-off code only; show a pickup code if an older delivery has one.
+  const kinds = codes.data ? (["pickup", "dropoff"] as const).filter((k) => !!codes.data![k]) : [];
   return (
-    <Modal open onClose={onClose} title="Handover codes" size="lg" description="Riders type the code, or scan the QR code.">
+    <Modal
+      open
+      onClose={onClose}
+      title={kinds.length > 1 ? "Handover codes" : "Delivery code"}
+      size={kinds.length > 1 ? "lg" : "sm"}
+      description="The recipient gives this code to the rider on arrival (we text it to them). The rider types it or scans the QR code. No code is needed at pickup."
+    >
       {codes.loading && !codes.data ? (
         <PageLoader label="Loading codes" />
       ) : codes.error ? (
         <Notice tone="danger">
-          {codes.errorCode === "NO_CODES" ? "This delivery has no handover codes. Contact Riderr." : codes.error}
+          {codes.errorCode === "NO_CODES" ? "This delivery has no delivery code. Contact Riderr." : codes.error}
         </Notice>
       ) : codes.data ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {(["pickup", "dropoff"] as const).map((k) => {
-            const c = codes.data![k];
+        <div className={cn("grid gap-4", kinds.length > 1 && "sm:grid-cols-2")}>
+          {kinds.map((k) => {
+            const c = codes.data![k]!;
             const used = mode === "live" ? (k === "pickup" ? codes.data!.pickupVerified : codes.data!.dropoffVerified) : undefined;
             return (
               <div key={k} className="rounded-lg border border-brand-hairline p-4 text-center">

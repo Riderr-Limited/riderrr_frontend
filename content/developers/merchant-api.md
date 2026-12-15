@@ -4,7 +4,7 @@
 
 With the Merchant API, your shoppers pay once, on your site, for their goods and the delivery together. Your site asks Riderr for the delivery fee while the shopper enters their address, adds it to the order total, and sends Riderr the order once it's paid. Riderr's riders pick it up from you and deliver it. Your system gets an update at each step.
 
-You keep the money your shopper pays you, including the delivery fee and any commission you add on top. You pay Riderr either **prepaid** (from a wallet you top up) or **postpaid** (an invoice each billing period), as agreed with Riderr (see [Billing](#9-billing)).
+You keep the money your shopper pays you, including the delivery fee and any commission you add on top. You pay Riderr either **prepaid** (from a wallet you top up) or **postpaid** (an invoice each billing period). You choose which in the developer portal (see [Billing](#9-billing)).
 
 **Contents**
 
@@ -38,9 +38,7 @@ You keep the money your shopper pays you, including the delivery fee and any com
 
 - **The fee is locked.** The fee in the quote is the fee you're charged, even if Riderr's prices change before the order is sent.
 - **Any nearby Riderr rider can take it**, whether they ride for a delivery company or on their own. The best-rated riders near your pickup are offered it first.
-- **Handover codes protect the goods.**
-  - **Pickup code:** your staff give it to the rider when they collect the item.
-  - **Drop-off code:** Riderr texts it to the recipient, who gives it to the rider on arrival. The delivery only counts as delivered once the rider enters it.
+- **A delivery code protects the goods.** Each delivery has one code, the **delivery code** (6 digits and a QR code). Riderr texts it to the recipient, who gives it to the rider on arrival. The rider scans the QR or types the code, and only then does the delivery count as delivered. There is **no pickup code**: your staff hand the parcel to the rider without one.
 
 ---
 
@@ -208,7 +206,7 @@ Idempotency-Key: ORD-1001
 | `item.value` | No | The value in naira, for Riderr's records |
 | `dropoff.instructions`, `pickup.instructions` | No | Notes for the rider |
 
-**Response (201):** the [delivery](#the-delivery-object), with its handover codes:
+**Response (201):** the [delivery](#the-delivery-object), with its delivery code:
 
 ```json
 {
@@ -221,7 +219,6 @@ Idempotency-Key: ORD-1001
     "status": "searching",
     "fee": { "amount": 1630, "currency": "NGN" },
     "codes": {
-      "pickup": { "code": "482913", "qr": "RIDERR|6b1d3f...|P|482913", "who": "Your staff give this to the rider at pickup" },
       "dropoff": { "code": "105377", "qr": "RIDERR|6b1d3f...|D|105377", "who": "The recipient gives this to the rider on arrival (we text it to them)" }
     },
     "...": "rest of the delivery object"
@@ -229,10 +226,10 @@ Idempotency-Key: ORD-1001
 }
 ```
 
-**Using the codes:**
-- **Pickup code:** print it on the packing slip, or show it in your staff dashboard. The rider must enter it (or scan the `qr` text) to collect the item.
-- **Drop-off code:** Riderr texts it to `recipient.phone`. You can also put it in your order confirmation. Tell your shopper to give it only once the parcel is in their hands.
-- **Getting them again:** `GET /deliveries/:id/codes` returns both codes, and whether each has been used.
+**Using the delivery code:**
+- **Pickup:** none needed. The rider collects the parcel from your pickup location without a code.
+- **Delivery:** Riderr texts the code to `recipient.phone`. You can also show it, with the QR code (draw `qr` as a QR image), on your order confirmation page or email. Tell your shopper to give it, or let the rider scan the QR, only once the parcel is in their hands.
+- **Getting it again:** `GET /deliveries/:id/codes` returns `{ dropoff: { code, qr, who }, dropoffVerified }`.
 
 Riderr starts finding a rider straight away. If no rider is free nearby, Riderr's team is alerted and keeps trying.
 
@@ -246,7 +243,7 @@ Riderr starts finding a rider straight away. If no rider is free nearby, Riderr'
 |---|---|
 | `searching` | Riderr is looking for a rider |
 | `assigned` | A rider accepted and is on the way to your pickup. `rider` is filled in |
-| `picked_up` | The rider has the parcel (pickup code checked) |
+| `picked_up` | The rider has the parcel |
 | `delayed` | The rider ran into a problem on the way; Riderr is sorting it out |
 | `delivered` | Handed over (drop-off code checked). Final |
 | `cancelled` | Cancelled. `cancellation` says by whom, why, and any fee. Final |
@@ -452,7 +449,7 @@ Cancel test deliveries with the normal cancel endpoint. A step that doesn't fit 
 
 ## 9. Billing
 
-You collect the delivery fee (and your commission) from your shopper with the rest of the order. You pay Riderr only its fee, in one of two ways. Riderr sets which one applies to your business; the portal shows it.
+You collect the delivery fee (and your commission) from your shopper with the rest of the order. You pay Riderr only its fee, in one of two ways. **You choose** at sign-up or any time in the portal (Billing → Settings), with no approval needed. Riderr may also set it for your business; the portal shows what applies.
 
 ### Riderr Prepaid
 
@@ -511,7 +508,7 @@ You send deliveries without paying upfront.
 - [ ] The order is sent only **after** payment is confirmed, with your order ID as the `Idempotency-Key`.
 - [ ] `QUOTE_EXPIRED` (re-quote and ask the shopper to confirm) and `INSUFFICIENT_BALANCE` / `CREDIT_LIMIT_REACHED` (alert your team to top up) are handled.
 - [ ] Your Riderr balance is topped up, with someone watching it.
-- [ ] The pickup code reaches the staff who hand over parcels.
+- [ ] The delivery code (and its QR) is shown to your shopper, e.g. on the order confirmation.
 - [ ] Your webhook endpoint checks the signature, answers fast, and ignores duplicate `id`s.
 - [ ] You've run a full test delivery: `assigned`, `picked_up`, `delivered`, plus a cancellation.
 - [ ] Your live key and webhook secret are stored as server secrets, not in code.

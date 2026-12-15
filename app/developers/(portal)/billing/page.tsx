@@ -15,6 +15,7 @@ import { toPortalError } from "@/lib/portal/api";
 import {
   INVOICE_STATUS,
   LEDGER_TYPE,
+  MAX_PAYMENT,
   MIN_PAYMENT,
   PAYMENT_STATUS,
   billingModeOf,
@@ -335,7 +336,10 @@ function Postpaid({ b }: { b: Billing }) {
   const lowCredit = b.creditLimit > 0 && b.creditAvailable !== null && b.creditAvailable <= b.creditLimit * 0.1;
   const overdue = overdueList.data?.items ?? [];
   // One overdue invoice: pay it exactly. Several: pay the overdue total (payments go to the oldest first).
-  const payOverdue = overdue.length === 1 ? { invoiceId: overdue[0].id } : { amount: Math.max(MIN_PAYMENT, Math.ceil(p?.overdue ?? 0)) };
+  // Each online payment is at most ₦100,000: a bigger amount is paid in parts.
+  const payOverdue =
+    overdue.length === 1 ? { invoiceId: overdue[0].id } : { amount: Math.min(MAX_PAYMENT, Math.max(MIN_PAYMENT, Math.ceil(p?.overdue ?? 0))) };
+  const overdueInParts = (p?.overdue ?? 0) > MAX_PAYMENT;
   const periodWord = p?.period === "weekly" ? "week" : "month";
 
   return (
@@ -345,9 +349,10 @@ function Postpaid({ b }: { b: Billing }) {
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <span data-testid="overdue-banner">
               <strong>Your invoice is overdue.</strong> New deliveries are paused until it&apos;s paid ({naira(p.overdue)} overdue).
+              {overdueInParts && <> Paid in parts of up to {naira(MAX_PAYMENT)}.</>}
             </span>
             <PayButton request={payOverdue} size="sm" variant="danger" className="shrink-0" data-testid="pay-overdue">
-              Pay now
+              {overdueInParts ? `Pay ${naira(MAX_PAYMENT)} now` : "Pay now"}
             </PayButton>
           </div>
         </Notice>
@@ -381,10 +386,13 @@ function Postpaid({ b }: { b: Billing }) {
             {p?.openInvoices ? `${p.openInvoices} open ${p.openInvoices === 1 ? "invoice" : "invoices"}.` : "No open invoices."}
           </p>
           {p && p.invoicesDue >= MIN_PAYMENT && (p.overdue ?? 0) === 0 && (
-            <PayButton request={{ amount: Math.ceil(p.invoicesDue) }} variant="secondary" size="sm" className="mt-3">
-              <CreditCard aria-hidden className="size-4" />
-              Pay invoices
-            </PayButton>
+            <>
+              <PayButton request={{ amount: Math.min(MAX_PAYMENT, Math.ceil(p.invoicesDue)) }} variant="secondary" size="sm" className="mt-3">
+                <CreditCard aria-hidden className="size-4" />
+                {p.invoicesDue > MAX_PAYMENT ? `Pay ${naira(MAX_PAYMENT)}` : "Pay invoices"}
+              </PayButton>
+              {p.invoicesDue > MAX_PAYMENT && <p className="mt-2 text-xs text-brand-ink-muted">Paid in parts of up to {naira(MAX_PAYMENT)}.</p>}
+            </>
           )}
         </Card>
         <Card>
@@ -404,7 +412,7 @@ function Postpaid({ b }: { b: Billing }) {
           </p>
           {b.owed >= MIN_PAYMENT && (
             <PayButton request={{}} variant="ghost" size="sm" className="mt-3 -ml-2" data-testid="pay-all">
-              Pay everything now
+              {b.owed > MAX_PAYMENT ? `Pay ${naira(MAX_PAYMENT)} now (in parts)` : "Pay everything now"}
             </PayButton>
           )}
         </Card>
@@ -520,6 +528,9 @@ function Invoices() {
                       <StatusBadge tone={s.tone}>{s.label}</StatusBadge>
                     </td>
                     <td className={cn(td, "text-right")}>
+                      {inv.amountDue > MAX_PAYMENT && (
+                        <span className="mb-1 block text-[11px] whitespace-nowrap text-brand-ink-muted">In parts of {naira(MAX_PAYMENT)}</span>
+                      )}
                       {inv.amountDue > 0 && (
                         <PayButton
                           request={{ invoiceId: inv.id }}

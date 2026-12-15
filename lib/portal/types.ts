@@ -208,8 +208,9 @@ export interface HandoverCode {
   who: string;
 }
 
+/** Merchant deliveries have a drop-off code only. Older deliveries may still carry a pickup code. */
 export interface DeliveryCodes {
-  pickup: HandoverCode;
+  pickup?: HandoverCode;
   dropoff: HandoverCode;
   /** Live mode only. */
   pickupVerified?: boolean;

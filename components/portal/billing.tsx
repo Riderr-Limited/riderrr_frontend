@@ -190,6 +190,9 @@ export function TopUpDialog({
           <input
             id="topup-amount"
             inputMode="numeric"
+            type="number"
+            min={MIN_PAYMENT}
+            max={MAX_PAYMENT}
             className="dash-input"
             value={amount}
             onChange={(e) => {

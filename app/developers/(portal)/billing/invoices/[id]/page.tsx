@@ -10,7 +10,7 @@ import { Button, Notice, PageLoader, StatusBadge } from "@/components/app/ui";
 import { PayButton } from "@/components/portal/billing";
 import { Card, TableWrap, td, th } from "@/components/portal/kit";
 import { usePortalAccount } from "@/lib/portal/account";
-import { INVOICE_STATUS, LEDGER_TYPE, invoicePeriod, lagosDate, naira } from "@/lib/portal/format";
+import { INVOICE_STATUS, LEDGER_TYPE, MAX_PAYMENT, invoicePeriod, lagosDate, naira } from "@/lib/portal/format";
 import { useLoad } from "@/lib/portal/hooks";
 import { getInvoice } from "@/lib/portal/services";
 
@@ -60,11 +60,17 @@ export default function InvoicePage() {
           </Button>
           {inv.amountDue > 0 && (
             <PayButton request={{ invoiceId: inv.id }} onError={() => invoice.reload()} data-testid="pay-invoice">
-              Pay {naira(inv.amountDue)}
+              Pay {naira(Math.min(inv.amountDue, MAX_PAYMENT))}
             </PayButton>
           )}
         </div>
       </div>
+
+      {inv.amountDue > MAX_PAYMENT && (
+        <Notice tone="info" className="mb-6 print:hidden">
+          Paid in parts of up to {naira(MAX_PAYMENT)}: pay again until nothing is due. You can also pay by bank transfer and tell Riderr.
+        </Notice>
+      )}
 
       {inv.status === "overdue" && (
         <Notice tone="danger" className="mb-6 print:hidden">
