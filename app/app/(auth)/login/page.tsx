@@ -3,28 +3,24 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import axios from "axios";
 import { Button, Notice } from "@/components/app/ui";
-import { PasswordInput, normalizeIdentifier } from "@/components/app/auth/PasswordInput";
+import { PasswordInput } from "@/components/app/auth/PasswordInput";
 import { errorMessage } from "@/lib/app/api";
 import { useQueryParam } from "@/lib/app/hooks";
-import { OrganizationAccountError, useSession } from "@/lib/app/session";
-
-function safeNext(next: string | null, role: string) {
-  if (!next || !next.startsWith("/app") || next.startsWith("//")) return null;
-  if (role === "driver" && !next.startsWith("/app/rider") && !/^\/app\/(support|profile|notifications|chat)/.test(next)) return null;
-  if (role === "customer" && next.startsWith("/app/rider")) return null;
-  return next;
-}
+import { useSession } from "@/lib/app/session";
+import { UnsupportedAccountError, useSignIn } from "@/lib/auth/sign-in";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { user, hydrated, login } = useSession();
+  const { user, hydrated } = useSession();
+  // Any kind of account can sign in here; logistics companies and developers are sent to their own area.
+  const signIn = useSignIn();
   const next = useQueryParam("next");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [orgAccount, setOrgAccount] = useState(false);
 
   useEffect(() => {
     if (hydrated && user) router.replace(user.role === "driver" ? "/app/rider" : "/app");
@@ -35,18 +31,18 @@ export default function LoginPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setOrgAccount(false);
     if (!identifier.trim() || !password) {
       setError("Enter your email or phone number and your password.");
       return;
     }
     setBusy(true);
     try {
-      const signedIn = await login(normalizeIdentifier(identifier), password);
-      const fallback = signedIn.role === "driver" ? "/app/rider" : "/app";
-      router.replace(safeNext(next, signedIn.role) ?? fallback);
+      const { href } = await signIn(identifier, password, next);
+      router.replace(href);
     } catch (err) {
-      if (err instanceof OrganizationAccountError) setOrgAccount(true);
+      if (err instanceof UnsupportedAccountError) setError(err.message);
+      else if (axios.isAxiosError(err) && err.response?.status === 401)
+        setError("That email or phone number and password don't match. Check them and try again.");
       else setError(errorMessage(err, "We couldn't sign you in. Check your details and try again."));
       setBusy(false);
     }
@@ -85,15 +81,6 @@ export default function LoginPage() {
         </div>
 
         {error && <Notice tone="danger">{error}</Notice>}
-        {orgAccount && (
-          <Notice tone="info">
-            This is an organization account.{" "}
-            <Link href="/login" className="font-medium text-brand-primary hover:underline">
-              Sign in to the organization dashboard
-            </Link>
-            .
-          </Notice>
-        )}
 
         <Button type="submit" size="lg" block loading={busy}>
           Sign in
@@ -107,13 +94,13 @@ export default function LoginPage() {
         </Link>
         {" · "}
         <Link href="/app/signup/rider" className="font-medium text-brand-primary hover:underline">
-          Ride with Riderr
+          Become a Riderr
         </Link>
       </p>
       <p className="mt-3 text-center text-xs text-brand-ink-faint">
-        Running a logistics company?{" "}
-        <Link href="/login" className="hover:underline">
-          Organization sign in
+        Logistics companies and developers can sign in here too.{" "}
+        <Link href="/signup" className="hover:underline">
+          See all account types
         </Link>
       </p>
     </>

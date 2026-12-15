@@ -1,51 +1,53 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { /* useEffect, */ useState } from "react";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/primitives";
 import { ListState } from "@/components/app/ListState";
 import { DeliveryList } from "@/components/app/customer/DeliveryList";
-import { ErrandList } from "@/components/app/customer/ErrandList";
-import { PodList } from "@/components/app/customer/PodList";
+// Errand and pay-on-delivery are disabled for now.
+// import { ErrandList } from "@/components/app/customer/ErrandList";
+// import { PodList } from "@/components/app/customer/PodList";
 import { useMyDeliveries } from "@/components/app/customer/useMyDeliveries";
-import { Segmented } from "@/components/app/ui";
-import { ERRAND_ACTIVE, POD_ACTIVE, isDeliveryActive } from "@/lib/app/format";
-import { useQueryParam, useResource } from "@/lib/app/hooks";
-import { errands, pod } from "@/lib/app/services";
+// import { Segmented } from "@/components/app/ui";
+import { /* ERRAND_ACTIVE, POD_ACTIVE, */ isDeliveryActive } from "@/lib/app/format";
+// import { useQueryParam, useResource } from "@/lib/app/hooks";
+// import { errands, pod } from "@/lib/app/services";
 
-type Tab = "deliveries" | "errands" | "pod";
+type Tab = "deliveries"; // | "errands" | "pod";
 type DeliveryFilter = "active" | "done" | "cancelled";
 
 export default function DeliveriesPage() {
-  const requested = useQueryParam("tab");
-  const [chosen, setTab] = useState<Tab | null>(null);
-  const tab: Tab = chosen ?? (requested === "errands" || requested === "pod" ? requested : "deliveries");
+  // const requested = useQueryParam("tab");
+  // const [chosen, setTab] = useState<Tab | null>(null);
+  // const tab: Tab = chosen ?? (requested === "errands" || requested === "pod" ? requested : "deliveries");
+  const tab: Tab = "deliveries";
   const [filter, setFilter] = useState<DeliveryFilter>("active");
 
-  const changeTab = (t: Tab) => {
-    setTab(t);
-    window.history.replaceState(null, "", `/app/deliveries?tab=${t}`);
-  };
+  // const changeTab = (t: Tab) => {
+  //   setTab(t);
+  //   window.history.replaceState(null, "", `/app/deliveries?tab=${t}`);
+  // };
 
   const deliveriesRes = useMyDeliveries();
-  const errandsRes = useResource(errands.list, { enabled: tab === "errands" });
-  const podRes = useResource(pod.list, { enabled: tab === "pod" });
+  // const errandsRes = useResource(errands.list, { enabled: tab === "errands" });
+  // const podRes = useResource(pod.list, { enabled: tab === "pod" });
 
-  const errandActive = (errandsRes.data ?? []).some((e) => ERRAND_ACTIVE.includes(e.status));
-  const podActive = (podRes.data ?? []).some((o) => POD_ACTIVE.includes(o.status));
-  const reloadErrands = errandsRes.reload;
-  const reloadPod = podRes.reload;
-  // Same 12s refresh the mobile app uses while an errand or order is in motion.
-  useEffect(() => {
-    if (!(tab === "errands" && errandActive) && !(tab === "pod" && podActive)) return;
-    const id = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      if (tab === "errands") reloadErrands(true);
-      else reloadPod(true);
-    }, 12000);
-    return () => window.clearInterval(id);
-  }, [tab, errandActive, podActive, reloadErrands, reloadPod]);
+  // const errandActive = (errandsRes.data ?? []).some((e) => ERRAND_ACTIVE.includes(e.status));
+  // const podActive = (podRes.data ?? []).some((o) => POD_ACTIVE.includes(o.status));
+  // const reloadErrands = errandsRes.reload;
+  // const reloadPod = podRes.reload;
+  // // Same 12s refresh the mobile app uses while an errand or order is in motion.
+  // useEffect(() => {
+  //   if (!(tab === "errands" && errandActive) && !(tab === "pod" && podActive)) return;
+  //   const id = window.setInterval(() => {
+  //     if (document.visibilityState !== "visible") return;
+  //     if (tab === "errands") reloadErrands(true);
+  //     else reloadPod(true);
+  //   }, 12000);
+  //   return () => window.clearInterval(id);
+  // }, [tab, errandActive, podActive, reloadErrands, reloadPod]);
 
   const all = deliveriesRes.data ?? [];
   const groups = {
@@ -54,8 +56,10 @@ export default function DeliveriesPage() {
     cancelled: all.filter((d) => d.status === "cancelled" || d.status === "failed"),
   };
 
-  const newHref = tab === "errands" ? "/app/send?type=errand" : tab === "pod" ? "/app/send?type=pod" : "/app/send";
-  const newLabel = tab === "errands" ? "New errand" : tab === "pod" ? "New order" : "New delivery";
+  // const newHref = tab === "errands" ? "/app/send?type=errand" : tab === "pod" ? "/app/send?type=pod" : "/app/send";
+  // const newLabel = tab === "errands" ? "New errand" : tab === "pod" ? "New order" : "New delivery";
+  const newHref = "/app/send";
+  const newLabel = "New delivery";
 
   return (
     <>
@@ -66,7 +70,7 @@ export default function DeliveriesPage() {
         </Link>
       </PageHeader>
 
-      <Segmented
+      {/* <Segmented
         label="Request type"
         value={tab}
         onChange={changeTab}
@@ -76,7 +80,7 @@ export default function DeliveriesPage() {
           { value: "errands", label: "Errands" },
           { value: "pod", label: "Pay on delivery" },
         ]}
-      />
+      /> */}
 
       {tab === "deliveries" && (
         <>
@@ -118,6 +122,7 @@ export default function DeliveriesPage() {
         </>
       )}
 
+      {/* Errand and pay-on-delivery lists are disabled for now.
       {tab === "errands" && (
         <ListState
           loading={errandsRes.loading && !errandsRes.data}
@@ -143,6 +148,7 @@ export default function DeliveriesPage() {
           <PodList items={podRes.data ?? []} onChanged={() => podRes.reload(true)} />
         </ListState>
       )}
+      */}
     </>
   );
 }

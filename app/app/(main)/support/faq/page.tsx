@@ -18,7 +18,7 @@ const FAQ = [
       },
       {
         q: "How do I contact support?",
-        a: "Use live chat, email contact@riderr.ng or call +234 902 616 1292.",
+        a: "Use live chat, email contact@riderr.ng or call +234 802 669 7610.",
       },
     ],
   },

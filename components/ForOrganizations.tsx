@@ -1,100 +1,68 @@
-"use client";
+import Link from "next/link";
+import { ArrowRight, Check } from "lucide-react";
 
-import Image from "next/image";
-
-const orgFeatures = [
+const blocks = [
   {
-    title: "Manage Riders at Scale",
-    description:
-      "Register, verify, and manage all your riders from a single dashboard. Track availability, performance, and delivery history in real time.",
-    image: "/4.jpeg",
+    title: "Manage your riders",
+    description: "Bring your whole team onto Riderr and see who's ready to work.",
+    points: ["Add and verify riders from the dashboard", "See who's online right now", "Follow each rider's deliveries and performance"],
   },
   {
-    title: "Real-Time Delivery Insights",
-    description:
-      "Monitor active deliveries, completed orders, and rider locations with live updates that help you make faster operational decisions.",
-    image: "/3.jpeg",
+    title: "Run your deliveries",
+    description: "Receive requests from customers and businesses near you, and keep every job moving.",
+    points: ["Accept requests and assign them to your riders", "Follow active and completed deliveries live", "Keep a manual record of jobs taken outside the app"],
   },
   {
-    title: "Increase Revenue Opportunities",
-    description:
-      "Get access to more delivery requests from users on the platform and maximize rider utilization without additional marketing costs.",
-    image: "/3.jpeg",
+    title: "Get paid and keep records",
+    description: "Know what you've earned, and keep your books in one place.",
+    points: ["Earnings, settlements and payment history", "Payouts to your company bank account", "One record of every delivery your riders make"],
   },
-];
-
-const checklist = [
-  "Centralized rider management",
-  "Live tracking & performance metrics",
-  "Seamless onboarding & operations",
 ];
 
 export default function ForOrganizations() {
   return (
-    <section id="organizations" className="py-24 bg-white">
-      <div className="max-w-6xl mx-auto px-6">
-        {/* Section Header */}
-        <div className="text-center max-w-4xl mx-auto mb-16">
-          <h2 className="text-4xl md:text-5xl font-bold mb-5 tracking-[-0.02em] text-brand-ink">
-            Built for{" "}
-            <span className="text-brand-primary">
-              logistics organizations
-            </span>
-          </h2>
-          <p className="text-lg text-brand-ink-muted leading-relaxed max-w-3xl mx-auto">
-            Powerful tools to help logistics companies manage riders, optimize
-            operations, and grow revenue—all from one platform.
+    <section id="organizations" className="scroll-mt-20 bg-white py-24">
+      <div className="mx-auto max-w-6xl px-6">
+        <div className="mb-14 max-w-3xl">
+          <p className="mb-3 text-sm font-semibold text-brand-primary">For logistics companies</p>
+          <h2 className="mb-5 text-4xl font-bold tracking-[-0.02em] text-brand-ink md:text-5xl">More jobs for your riders, less paperwork</h2>
+          <p className="text-lg leading-relaxed text-brand-ink-muted">
+            Riderr isn&apos;t a courier with its own fleet. We bring delivery requests to logistics companies like yours, and give
+            you one web dashboard in place of calls, chats and paper records.
           </p>
         </div>
 
-        {/* Features Grid */}
-        <div className="space-y-16">
-          {orgFeatures.map((item, index) => (
-            <div
-              key={item.title}
-              className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center"
-            >
-              {/* Image */}
-              <div
-                className={`${index % 2 === 0 ? "lg:order-1" : "lg:order-2"}`}
-              >
-                <div className="rounded-xl overflow-hidden border border-brand-hairline shadow-soft">
-                  <Image
-                    src={item.image}
-                    alt={item.title}
-                    width={600}
-                    height={400}
-                    className="object-cover w-full"
-                  />
-                </div>
-              </div>
-
-              {/* Text */}
-              <div
-                className={`${index % 2 === 0 ? "lg:order-2" : "lg:order-1"}`}
-              >
-                <h3 className="text-2xl md:text-3xl font-bold mb-3 tracking-[-0.01em] text-brand-ink">
-                  {item.title}
-                </h3>
-                <p className="text-base leading-relaxed mb-5 text-brand-ink-muted">
-                  {item.description}
-                </p>
-
-                <ul className="space-y-3">
-                  {checklist.map((label) => (
-                    <li key={label} className="flex items-center text-brand-ink-secondary">
-                      <div className="w-5 h-5 bg-brand-primary rounded-full flex items-center justify-center mr-3 shrink-0">
-                        <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                        </svg>
-                      </div>
-                      {label}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+        <div className="grid gap-10 md:grid-cols-3">
+          {blocks.map((b) => (
+            <div key={b.title} className="border-t border-brand-ink pt-6">
+              <h3 className="text-xl font-bold tracking-[-0.01em] text-brand-ink">{b.title}</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-brand-ink-muted">{b.description}</p>
+              <ul className="mt-5 space-y-2.5">
+                {b.points.map((p) => (
+                  <li key={p} className="flex items-start gap-2.5 text-[15px] text-brand-ink-secondary">
+                    <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-primary" strokeWidth={2.5} />
+                    {p}
+                  </li>
+                ))}
+              </ul>
             </div>
           ))}
+        </div>
+
+        <div className="mt-12 flex flex-col gap-3 sm:flex-row">
+          <Link
+            href="/signup/business"
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-primary px-7 py-3.5 font-semibold text-white transition-colors hover:bg-brand-primary-active"
+          >
+            Register your company
+            <ArrowRight aria-hidden className="size-5" />
+          </Link>
+          <Link
+            href="/logistics-companies"
+            className="inline-flex items-center justify-center rounded-full border border-brand-hairline px-7 py-3.5 font-semibold text-brand-ink transition-colors hover:border-brand-primary/40"
+          >
+            Learn more
+          </Link>
         </div>
       </div>
     </section>

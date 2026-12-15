@@ -1,403 +1,104 @@
-"use client";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Input } from "@/components/ui/Input";
-import { Button } from "@/components/ui/Button";
-import { useToast } from "@/components/ToastProvider";
-import { TermsModal } from "@/components/ui/TermsModal";
-import axios from "axios";
-import { useAuthStore } from "@/store/authStore";
-import { TokenUtils } from "@/lib/tokenUtils";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { ArrowRight, Clock, ListChecks } from "lucide-react";
+import { AuthFrame } from "@/components/auth/AuthFrame";
+import { ACCOUNT_TYPES, accountType } from "@/components/auth/account-types";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
-
-const EMPTY_FORM = {
-  name: "",
-  email: "",
-  password: "",
-  phone: "",
-  companyName: "",
-  address: "",
-  city: "",
-  state: "",
-  lga: "",
-  businessLicense: "",
-  taxId: "",
-  companyPhone: "",
-  bankName: "",
-  accountName: "",
-  accountNumber: "",
+export const metadata: Metadata = {
+  title: "Create your account · Riderr",
+  description: "Sign up to send packages, deliver as a rider, run a logistics company or integrate the Riderr API.",
+  alternates: { canonical: "/signup" },
 };
 
-export default function OrgRegistration() {
-  const router = useRouter();
-  const { toast } = useToast();
-  const { setAuth } = useAuthStore();
-
-  const [step, setStep] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [showTermsModal, setShowTermsModal] = useState(false);
-  const [showVerification, setShowVerification] = useState(false);
-  const [verificationCode, setVerificationCode] = useState("");
-  const [verificationLoading, setVerificationLoading] = useState(false);
-
-  function update(field: keyof typeof EMPTY_FORM, value: string) {
-    setForm((prev) => ({ ...prev, [field]: value }));
-    if (errors[field]) setErrors((prev) => { const e = { ...prev }; delete e[field]; return e; });
-  }
-
-  function validateStep(s: number): boolean {
-    const required: Record<number, (keyof typeof EMPTY_FORM)[]> = {
-      1: ["companyName", "name", "email", "password", "phone", "companyPhone"],
-      2: ["address", "city", "state", "lga", "businessLicense"],
-    };
-    const newErrors: Record<string, string> = {};
-    (required[s] || []).forEach((f) => {
-      if (!form[f].trim()) newErrors[f] = "Required";
-    });
-    if (s === 1) {
-      if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) newErrors.email = "Invalid email";
-      if (form.password && form.password.length < 6) newErrors.password = "Min 6 characters";
-      if (form.phone && !/^(?:\+234\d{10}|0\d{10})$/.test(form.phone)) newErrors.phone = "Use format: 08012345678";
-      if (form.companyPhone && !/^(?:\+234\d{10}|0\d{10})$/.test(form.companyPhone)) newErrors.companyPhone = "Use format: 08012345678";
-    }
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  }
-
-  function handleNext() {
-    if (validateStep(step)) setStep((s) => s + 1);
-    else toast({ title: "Validation Error", description: "Please complete all required fields", type: "error" });
-  }
-
-  function handleApiError(err: unknown): string {
-    if (axios.isAxiosError(err)) {
-      const status = err.response?.status;
-      const data = err.response?.data;
-      if (status === 422 && data?.errors)
-        return Array.isArray(data.errors)
-          ? data.errors.map((e: Record<string, string>) => Object.values(e)[0]).join(", ")
-          : data.message || "Validation failed";
-      if (status === 409) return "Email or phone already registered";
-      if (status === 400) return data?.message || "Invalid request";
-      if (status === 500) return "Server error. Try again later";
-      if (data?.message) return data.message;
-      if (!err.response) return "Network error. Check your connection";
-    }
-    return "An unexpected error occurred";
-  }
-
-  function handleSubmitClick() {
-    const required: (keyof typeof EMPTY_FORM)[] = [
-      "name", "email", "password", "phone",
-      "companyName", "city", "state", "businessLicense", "companyPhone",
-    ];
-    const newErrors: Record<string, string> = {};
-    required.forEach((f) => { if (!form[f].trim()) newErrors[f] = "Required"; });
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      toast({ title: "Validation Error", description: "Please complete all required fields", type: "error" });
-      return;
-    }
-    setShowTermsModal(true);
-  }
-
-  async function submitRegistration() {
-    setShowTermsModal(false);
-    setLoading(true);
-
-    const payload = {
-      name: form.name.trim(),
-      email: form.email.trim().toLowerCase(),
-      password: form.password,
-      phone: form.phone.trim(),
-      role: "company_admin",
-      companyName: form.companyName.trim(),
-      address: form.address.trim(),
-      city: form.city.trim(),
-      state: form.state.trim(),
-      lga: form.lga.trim(),
-      businessLicense: form.businessLicense.trim(),
-      taxId: form.taxId.trim(),
-      companyPhone: form.companyPhone.trim(),
-      bankName: form.bankName.trim(),
-      accountName: form.accountName.trim(),
-      accountNumber: form.accountNumber.trim(),
-    };
-
-    try {
-      const { data } = await axios.post(`${API_BASE_URL}/auth/signup`, payload);
-
-      if (data.data?.accessToken && data.data?.refreshToken) {
-        setAuth({
-          user: data.data.user,
-          userId: data.data.user?._id,
-          email: data.data.user?.email,
-          accessToken: data.data.accessToken,
-          refreshToken: data.data.refreshToken,
-          requiresVerification: true,
-        });
-        TokenUtils.setToken(data.data.accessToken);
-        TokenUtils.setRefreshToken(data.data.refreshToken);
-        localStorage.setItem("userId", data.data.user?._id || "");
-        localStorage.setItem("userEmail", form.email.trim().toLowerCase());
-        if (data.data.user) localStorage.setItem("user", JSON.stringify(data.data.user));
-      }
-
-      toast({ title: "Success", description: "Check your email for verification code" });
-      setShowVerification(true);
-    } catch (err) {
-      toast({ title: "Registration Failed", description: handleApiError(err), type: "error" });
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleVerifyEmail() {
-    if (verificationCode.length !== 6) {
-      toast({ title: "Invalid Code", description: "Enter 6-digit code", type: "error" });
-      return;
-    }
-    setVerificationLoading(true);
-    try {
-      const { data } = await axios.post(`${API_BASE_URL}/auth/verify-email`, {
-        email: form.email.trim().toLowerCase(),
-        token: verificationCode,
-      });
-      if (data.data?.accessToken) {
-        setAuth({ accessToken: data.data.accessToken, user: data.data.user });
-        TokenUtils.setToken(data.data.accessToken);
-        localStorage.setItem("isVerified", "true");
-        if (data.data.user) localStorage.setItem("user", JSON.stringify(data.data.user));
-      }
-      toast({ title: "Success!", description: "Email verified successfully" });
-      setTimeout(() => router.push("/dashboard"), 1500);
-    } catch (err) {
-      toast({ title: "Verification Failed", description: handleApiError(err), type: "error" });
-    } finally {
-      setVerificationLoading(false);
-    }
-  }
-
-  async function handleResendCode() {
-    try {
-      await axios.post(`${API_BASE_URL}/auth/resend-verification`, {
-        email: form.email.trim().toLowerCase(),
-      });
-      toast({ title: "Code Sent", description: "Check your email" });
-    } catch (err) {
-      toast({ title: "Failed", description: handleApiError(err), type: "error" });
-    }
-  }
-
-  if (showVerification) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
-        <div className="w-full max-w-md bg-white rounded-xl shadow-lg p-8">
-          <div className="text-center mb-6">
-            <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-              </svg>
-            </div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-2">Verify Your Email</h2>
-            <p className="text-gray-600 text-sm">
-              Code sent to <span className="font-semibold">{form.email}</span>
-            </p>
-          </div>
-          <div className="space-y-4">
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-2 block">Verification Code</label>
-              <Input
-                type="text"
-                value={verificationCode}
-                maxLength={6}
-                placeholder="000000"
-                onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ""))}
-                className="text-center text-2xl tracking-widest font-semibold"
-                autoFocus
-              />
-            </div>
-            <Button
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white"
-              onClick={handleVerifyEmail}
-              disabled={verificationLoading || verificationCode.length !== 6}
-            >
-              {verificationLoading ? "Verifying..." : "Verify Email"}
-            </Button>
-            <button type="button" onClick={handleResendCode} className="w-full text-sm text-blue-600 hover:text-blue-700 font-medium">
-              Resend Code
-            </button>
-            <button type="button" onClick={() => { setShowVerification(false); setVerificationCode(""); }} className="w-full text-sm text-gray-500 hover:text-gray-700">
-              ← Back to registration
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+export default async function SignupChooserPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string | string[] }>;
+}) {
+  // /signup?type=rider (and the like) skips the chooser, for links from emails, ads and the homepage.
+  const { type } = await searchParams;
+  const direct = accountType(Array.isArray(type) ? type[0] : type);
+  if (direct) redirect(direct.href);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50 py-8 px-4">
-      <div className="max-w-4xl mx-auto">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Company Registration</h1>
-          <p className="text-gray-600">Complete your registration in 3 simple steps</p>
-        </div>
-
-        {/* Step Indicator */}
-        <div className="flex justify-center gap-4 mb-8">
-          {[1, 2, 3].map((s) => (
-            <div key={s} className="flex flex-col items-center">
-              <div className={`w-12 h-12 rounded-full flex items-center justify-center font-semibold text-lg transition-all ${
-                step === s ? "bg-blue-600 text-white shadow-lg scale-110" : step > s ? "bg-green-500 text-white" : "bg-gray-200 text-gray-500"
-              }`}>
-                {step > s ? "✓" : s}
-              </div>
-              <p className="text-xs font-medium mt-2 text-gray-600">
-                {s === 1 ? "Account" : s === 2 ? "Company" : "Bank"}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        <div className="bg-white rounded-xl shadow-lg p-6 md:p-8">
-          {/* Step 1 */}
-          {step === 1 && (
-            <div>
-              <h3 className="text-xl font-semibold mb-6 text-gray-900">Account Information</h3>
-              <div className="grid md:grid-cols-2 gap-4">
-                {[
-                  { label: "Company Name *", field: "companyName" as const, placeholder: "Acme Logistics" },
-                  { label: "Contact Person *", field: "name" as const, placeholder: "John Doe" },
-                  { label: "Email *", field: "email" as const, placeholder: "email@company.com", type: "email" },
-                  { label: "Password *", field: "password" as const, placeholder: "Min 6 characters", type: "password" },
-                  { label: "Contact Phone *", field: "phone" as const, placeholder: "08012345678" },
-                  { label: "Company Phone *", field: "companyPhone" as const, placeholder: "08012345678" },
-                ].map(({ label, field, placeholder, type }) => (
-                  <div key={field}>
-                    <label className="text-sm font-medium text-gray-700 mb-1.5 block">{label}</label>
-                    <Input
-                      type={type || "text"}
-                      value={form[field]}
-                      onChange={(e) => update(field, e.target.value)}
-                      placeholder={placeholder}
-                      className={errors[field] ? "border-red-500" : ""}
-                    />
-                    {errors[field] && <p className="text-red-500 text-xs mt-1">{errors[field]}</p>}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Step 2 */}
-          {step === 2 && (
-            <div>
-              <h3 className="text-xl font-semibold mb-6 text-gray-900">Company Information</h3>
-              <div className="grid md:grid-cols-2 gap-4">
-                <div className="md:col-span-2">
-                  <label className="text-sm font-medium text-gray-700 mb-1.5 block">Business Address *</label>
-                  <Input
-                    value={form.address}
-                    onChange={(e) => update("address", e.target.value)}
-                    placeholder="123 Business Street"
-                    className={errors.address ? "border-red-500" : ""}
-                  />
-                  {errors.address && <p className="text-red-500 text-xs mt-1">{errors.address}</p>}
-                </div>
-                {[
-                  { label: "City *", field: "city" as const, placeholder: "Lagos" },
-                  { label: "State *", field: "state" as const, placeholder: "Lagos" },
-                  { label: "LGA *", field: "lga" as const, placeholder: "Ikeja" },
-                  { label: "Business License *", field: "businessLicense" as const, placeholder: "RC12345678" },
-                ].map(({ label, field, placeholder }) => (
-                  <div key={field}>
-                    <label className="text-sm font-medium text-gray-700 mb-1.5 block">{label}</label>
-                    <Input
-                      value={form[field]}
-                      onChange={(e) => update(field, e.target.value)}
-                      placeholder={placeholder}
-                      className={errors[field] ? "border-red-500" : ""}
-                    />
-                    {errors[field] && <p className="text-red-500 text-xs mt-1">{errors[field]}</p>}
-                  </div>
-                ))}
-                <div>
-                  <label className="text-sm font-medium text-gray-700 mb-1.5 block">Tax ID (Optional)</label>
-                  <Input value={form.taxId} onChange={(e) => update("taxId", e.target.value)} placeholder="TIN12345678" />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Step 3 */}
-          {step === 3 && (
-            <div>
-              <h3 className="text-xl font-semibold mb-4 text-gray-900">Bank Information</h3>
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
-                <p className="text-sm text-blue-800">Bank details are optional. You can add them later from settings.</p>
-              </div>
-              <div className="grid md:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium text-gray-700 mb-1.5 block">Bank Name</label>
-                  <Input value={form.bankName} onChange={(e) => update("bankName", e.target.value)} placeholder="Access Bank" />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-700 mb-1.5 block">Account Name</label>
-                  <Input value={form.accountName} onChange={(e) => update("accountName", e.target.value)} placeholder="Company Name" />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-700 mb-1.5 block">Account Number</label>
-                  <Input
-                    value={form.accountNumber}
-                    onChange={(e) => update("accountNumber", e.target.value)}
-                    placeholder="0123456789"
-                    maxLength={10}
-                    className={errors.accountNumber ? "border-red-500" : ""}
-                  />
-                  {errors.accountNumber && <p className="text-red-500 text-xs mt-1">{errors.accountNumber}</p>}
-                </div>
-              </div>
-              <div className="mt-6 p-4 bg-gray-50 rounded-lg">
-                <h4 className="font-semibold text-gray-800 mb-2">Summary</h4>
-                <div className="space-y-1 text-sm text-gray-600">
-                  <p><span className="font-medium">Company:</span> {form.companyName}</p>
-                  <p><span className="font-medium">Email:</span> {form.email}</p>
-                  <p><span className="font-medium">Location:</span> {form.city}, {form.state}</p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Navigation */}
-          <div className="flex justify-between items-center mt-8 pt-6 border-t">
-            {step > 1 ? (
-              <Button onClick={() => { setStep((s) => s - 1); setErrors({}); }} disabled={loading} className="bg-gray-200 text-gray-800 hover:bg-gray-300">
-                Previous
-              </Button>
-            ) : <div />}
-            {step < 3 ? (
-              <Button onClick={handleNext} className="bg-blue-600 hover:bg-blue-700 text-white">Next</Button>
-            ) : (
-              <Button onClick={handleSubmitClick} disabled={loading} className="bg-green-600 hover:bg-green-700 text-white">
-                {loading ? "Submitting..." : "Submit"}
-              </Button>
-            )}
-          </div>
-
-          <div className="mt-6">
-            <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-              <div className="h-full bg-blue-600 transition-all duration-300" style={{ width: `${(step / 3) * 100}%` }} />
-            </div>
-            <p className="text-xs text-gray-500 text-center mt-2">Step {step} of 3</p>
-          </div>
-        </div>
+    <AuthFrame
+      width="lg"
+      headerAction={
+        <>
+          <span className="hidden sm:inline">Already have an account? </span>
+          <Link href="/login" className="font-medium text-brand-primary hover:underline">
+            Log in
+          </Link>
+        </>
+      }
+    >
+      <div className="mx-auto mb-8 max-w-xl text-center sm:mb-10">
+        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.02em] sm:text-4xl">How will you use Riderr?</h1>
+        <p className="mt-3 text-[15px] text-brand-ink-muted sm:text-base">
+          Choose the account that fits you. Each one is free to create, and we&apos;ll only ask for what that account needs.
+        </p>
       </div>
 
-      <TermsModal isOpen={showTermsModal} onClose={() => setShowTermsModal(false)} onAccept={submitRegistration} />
-    </div>
+      <ul className="grid gap-4 sm:grid-cols-2">
+        {ACCOUNT_TYPES.map((t) => {
+          const Icon = t.icon;
+          return (
+            <li key={t.id}>
+              <Link
+                href={t.href}
+                className="group flex h-full flex-col rounded-xl border border-brand-hairline bg-white p-5 shadow-soft transition-[border-color,box-shadow] hover:border-brand-primary/50 hover:shadow-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary sm:p-6"
+              >
+                <div className="flex items-start gap-4">
+                  <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-brand-primary/10 text-brand-primary">
+                    <Icon aria-hidden className="size-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium tracking-wide text-brand-ink-muted uppercase">{t.label}</p>
+                    <h2 className="mt-0.5 text-lg font-semibold tracking-tight text-brand-ink">{t.title}</h2>
+                    <p className="mt-1.5 text-sm leading-relaxed text-brand-ink-muted">{t.description}</p>
+                  </div>
+                </div>
+
+                <dl className="mt-4 space-y-1.5 border-t border-brand-hairline pt-4 text-[13px] text-brand-ink-muted">
+                  <div className="flex items-start gap-2">
+                    <dt>
+                      <ListChecks aria-hidden className="mt-0.5 size-3.5 text-brand-ink-faint" />
+                      <span className="sr-only">You&apos;ll need</span>
+                    </dt>
+                    <dd>{t.needs}</dd>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <dt>
+                      <Clock aria-hidden className="mt-0.5 size-3.5 text-brand-ink-faint" />
+                      <span className="sr-only">Time</span>
+                    </dt>
+                    <dd>{t.time}</dd>
+                  </div>
+                </dl>
+
+                <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-primary">
+                  {t.cta}
+                  <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="mx-auto mt-8 max-w-xl space-y-2 text-center text-sm text-brand-ink-muted">
+        <p>
+          <span className="font-medium text-brand-ink-secondary">Not sure?</span> If you just want something delivered, choose{" "}
+          <Link href="/app/signup" className="font-medium text-brand-primary hover:underline">
+            Send packages
+          </Link>
+          .
+        </p>
+        <p className="text-[13px] text-brand-ink-faint">
+          Riding for a logistics company? You don&apos;t need to sign up: your company adds you and gives you your login.
+        </p>
+      </div>
+    </AuthFrame>
   );
 }

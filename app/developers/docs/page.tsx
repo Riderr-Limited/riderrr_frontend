@@ -10,6 +10,9 @@ import remarkGfm from "remark-gfm";
 export const metadata: Metadata = {
   title: "Merchant API docs",
   description: "Quote delivery fees at checkout, send paid orders to Riderr, and follow each delivery with webhooks.",
+  // The rest of /developers is a signed-in portal and stays out of search; the docs are public.
+  robots: { index: true, follow: true },
+  alternates: { canonical: "/developers/docs" },
 };
 
 // Built once at build time from content/developers/merchant-api.md.

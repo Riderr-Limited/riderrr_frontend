@@ -5,6 +5,7 @@ import { ToastProvider } from "@/components/ToastProvider";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { PwaProvider } from "@/components/pwa/PwaProvider";
 import { GOOGLE_MAPS_API_KEY } from "@/lib/app/maps-key";
+import { COMPANY_NAME } from "@/lib/site";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -19,33 +20,39 @@ export const viewport: Viewport = {
   themeColor: "#175acc",
 };
 
+const DESCRIPTION =
+  "Riderr is a Nigerian last-mile delivery platform, built in Kano. Send packages with upfront prices and live tracking, deliver and earn as a rider, run your logistics company from one dashboard, or connect your online shop with the Riderr API.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL("https://www.riderr.ng"),
   title: "Riderr - Fast, Reliable Logistics Simplified",
-  description:
-    "Connect with nearby riders instantly for fast, affordable deliveries. Riderr is the all-in-one platform connecting customers, riders, and logistics companies for seamless delivery management.",
+  description: DESCRIPTION,
   keywords: [
-    "delivery service",
+    "delivery service Kano",
+    "last-mile delivery Nigeria",
     "logistics platform",
-    "rider matching",
+    "dispatch rider",
+    "send a package",
+    "dispatch rider Kano",
+    "package delivery app",
+    "logistics company dashboard",
+    "delivery API Nigeria",
     "real-time tracking",
-    "on-demand delivery",
-    "package delivery",
-    "courier service",
-    "delivery app",
   ],
-  authors: [{ name: "Riderr" }],
+  authors: [{ name: COMPANY_NAME }],
   openGraph: {
     title: "Riderr - Fast, Reliable Logistics Simplified",
     description:
-      "Connect with nearby riders instantly for fast, affordable deliveries. Real-time tracking, transparent pricing, and verified riders.",
+      "Local deliveries made easy to request, manage and track. Built in Kano for customers, riders, logistics companies and online shops.",
     type: "website",
-    locale: "en_US",
+    locale: "en_NG",
+    siteName: "Riderr",
+    url: "https://www.riderr.ng",
   },
   twitter: {
     card: "summary_large_image",
     title: "Riderr - Fast, Reliable Logistics Simplified",
-    description:
-      "Connect with nearby riders instantly for fast, affordable deliveries.",
+    description: "Local deliveries made easy to request, manage and track. Built in Kano.",
   },
   robots: "index, follow",
   applicationName: "Riderr",
@@ -62,6 +69,10 @@ export const metadata: Metadata = {
     apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
   },
   formatDetection: { telephone: false },
+  // Set NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION on Vercel to verify the site in Google Search Console.
+  verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
+    : undefined,
 };
 
 export default function RootLayout({

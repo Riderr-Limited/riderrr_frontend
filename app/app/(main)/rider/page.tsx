@@ -11,9 +11,9 @@ import { BreakControl } from "@/components/app/rider/BreakControl";
 import { Panel, ProgressBar, WorkBlockNotice } from "@/components/app/rider/kit";
 import { Notice, Section, Spinner, StatusBadge } from "@/components/app/ui";
 import { cn } from "@/lib/utils";
-import { formatDateTime, greeting, humanize, naira, rideStatus } from "@/lib/app/format";
+import { formatDateTime, greeting, /* humanize, */ naira, rideStatus } from "@/lib/app/format";
 import { useResource } from "@/lib/app/hooks";
-import { ACTIVE_JOB_LABEL, activeJobHref, riderApi, type KycStatus } from "@/lib/app/rider-api";
+import { /* ACTIVE_JOB_LABEL, activeJobHref, */ riderApi, type KycStatus } from "@/lib/app/rider-api";
 import { WorkBlockError, blockRoute, useRider } from "@/lib/app/rider-runtime";
 import { useSession } from "@/lib/app/session";
 
@@ -109,7 +109,7 @@ export default function RiderHome() {
                   : busy
                     ? isOnline
                       ? canTakeMore
-                        ? `You can take up to ${Math.max(0, maxJobs - activeJobs.length)} more deliver${maxJobs - activeJobs.length === 1 ? "y" : "ies"} or errands with pickups within ${stackRadiusKm} km.`
+                        ? `You can take up to ${Math.max(0, maxJobs - activeJobs.length)} more deliver${maxJobs - activeJobs.length === 1 ? "y" : "ies"} with pickups within ${stackRadiusKm} km.`
                         : activeJob?.type === "ride"
                           ? "Rides can't be combined with other jobs. New offers start when this ride ends."
                           : `You're carrying the most jobs at once (${maxJobs}). New offers start when you finish one.`
@@ -218,6 +218,7 @@ export default function RiderHome() {
               {activeDeliveries.map((d) => (
                 <RiderDeliveryRow key={d._id} d={d} />
               ))}
+              {/* Errand and pay-on-delivery are disabled for now.
               {activeJob && (activeJob.type === "errand" || activeJob.type === "pod") && (
                 <li className="bg-white">
                   <Link href={activeJobHref(activeJob)} className="flex items-center gap-4 px-4 py-4 hover:bg-brand-canvas-soft/60 sm:px-5">
@@ -230,6 +231,7 @@ export default function RiderHome() {
                   </Link>
                 </li>
               )}
+              */}
             </ul>
           )}
         </Section>

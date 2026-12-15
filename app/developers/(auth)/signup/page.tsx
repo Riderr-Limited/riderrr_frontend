@@ -10,6 +10,7 @@ import { FormField } from "@/components/portal/kit";
 import { toPortalError } from "@/lib/portal/api";
 import { NG_PHONE, cleanPhone, isFullUrl } from "@/lib/portal/format";
 import { usePortalSession } from "@/lib/portal/session";
+import { AccountTypePill } from "@/components/auth/AuthFrame";
 
 type Fields = {
   businessName: string;
@@ -136,6 +137,7 @@ export default function PortalSignupPage() {
 
   return (
     <>
+      <AccountTypePill type="developer" />
       <AuthHeading title="Create a merchant account">
         Free to start. Build and test straight away; Riderr approves your business for live deliveries.
       </AuthHeading>

@@ -8,6 +8,7 @@ import { PasswordInput } from "@/components/app/auth/PasswordInput";
 import { errorMessage } from "@/lib/app/api";
 import { useSession } from "@/lib/app/session";
 import { PHONE_HINT, isValidNigerianPhone, normalizeNigerianPhone } from "@/lib/app/format";
+import { AccountTypePill } from "@/components/auth/AuthFrame";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -55,6 +56,7 @@ export default function SignupPage() {
 
   return (
     <>
+      <AccountTypePill type="customer" />
       <h1 className="text-2xl font-semibold tracking-tight">Create your account</h1>
       <p className="mt-1.5 text-sm text-brand-ink-muted">One account works on the web and in the mobile app.</p>
 

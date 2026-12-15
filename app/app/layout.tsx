@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     template: "%s · Riderr",
   },
   description:
-    "Send packages, run errands and order pay-on-delivery with Riderr — right from your browser. Riders can go online and take jobs too.",
+    "Send packages with Riderr — right from your browser. Riders can go online and take jobs too.",
   robots: { index: false, follow: false },
 };
 

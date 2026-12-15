@@ -7,6 +7,19 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
 
+  /* Home page palette (components/home): only the logo's colours (blue, yellow, white),
+     plus neutral greys for text. Kept separate from the brand-* tokens so the landing
+     redesign doesn't shift colours on the other pages. */
+  --color-rb-blue: #1e5bd8;
+  --color-rb-blue-dark: #1849b0;
+  --color-rb-blue-soft: #eef3fd;
+  --color-rb-yellow: #fbd940;
+  --color-rb-ink: #111111;
+  --color-rb-body: #5b5b5b;
+  /* A darker WhatsApp green: white text on the official #25d366 fails contrast. */
+  --color-rb-whatsapp: #15803d;
+  --color-rb-whatsapp-dark: #166534;
+
   /* Brand design system (Notion-language, Riderr-blue) */
   --color-brand-canvas: var(--brand-canvas);
   --color-brand-canvas-soft: var(--brand-canvas-soft);
