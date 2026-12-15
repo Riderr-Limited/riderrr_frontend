@@ -28,7 +28,7 @@ const users = [
 const team = [
   { name: "Auwalu Muhammad Izziddin", role: "Co-founder and CEO; full-stack engineering and web platform" },
   { name: "Imam Malik Sani", role: "CTO; backend engineering" },
-  { name: "Usman Masud Aliyu", role: "Mobile applications" },
+  { name: "Usman Masud Aliyu", role: "COO; mobile, frontend lead and infrastructure" },
   { name: "Abdulhafiz Salisu Bello", role: "Product design" },
   { name: "Ahmad Babangida", role: "Team member" },
 ];
@@ -153,7 +153,7 @@ export default function AboutPage() {
       </section>
 
       {/* Team */}
-      <section className="py-20 bg-white">
+      <section id="team" className="scroll-mt-20 py-20 bg-white">
         <div className="max-w-6xl mx-auto px-6">
           <motion.div {...fade} className="text-center mb-12">
             <h2 className="text-3xl md:text-4xl font-bold tracking-[-0.02em] text-brand-ink">The team</h2>
