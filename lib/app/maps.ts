@@ -40,24 +40,48 @@ export function loadGoogleMaps(): Promise<Google | null> {
   if (loader) return loader;
   loader = new Promise((resolve) => {
     const key = GOOGLE_MAPS_API_KEY;
-    const existing = document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]');
-    if (!existing && key) {
-      const script = document.createElement("script");
+    let script = document.querySelector<HTMLScriptElement>('script[src*="maps.googleapis.com/maps/api/js"]');
+    if (!script && key) {
+      script = document.createElement("script");
       script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places`;
       script.async = true;
       script.defer = true;
       document.head.appendChild(script);
     }
-    const started = Date.now();
-    const check = () => {
-      if (w.google?.maps?.places && w.google?.maps?.Map) return resolve(w.google);
-      if (Date.now() - started > 15000) {
-        loader = null;
-        return resolve(null);
-      }
-      window.setTimeout(check, 120);
+    if (!script) return resolve(null);
+
+    // On slow mobile data the script can take close to a minute, so wait for it to arrive
+    // rather than for a fixed time. Give up if it fails, if Maps isn't ready some time after
+    // it arrived, or after MAX_WAIT_MS in any case.
+    const MAX_WAIT_MS = 90_000;
+    const AFTER_LOAD_MS = 15_000;
+    const ready = () => (w.google?.maps?.places && w.google?.maps?.Map ? w.google : null);
+    let done = false;
+    let afterLoad: number | undefined;
+    const finish = (google: Google | null) => {
+      if (done) return;
+      done = true;
+      window.clearInterval(poll);
+      window.clearTimeout(cap);
+      window.clearTimeout(afterLoad);
+      if (!google) loader = null; // let a later call try again
+      resolve(google);
     };
-    check();
+    const poll = window.setInterval(() => {
+      const google = ready();
+      if (google) finish(google);
+    }, 120);
+    const cap = window.setTimeout(() => finish(ready()), MAX_WAIT_MS);
+    const arrived = () => {
+      if (afterLoad === undefined) afterLoad = window.setTimeout(() => finish(ready()), AFTER_LOAD_MS);
+    };
+    script.addEventListener("error", () => finish(null));
+    script.addEventListener("load", arrived);
+    // The layout's script tag may have finished (or failed) before we started listening.
+    const entry = performance.getEntriesByName(script.src)[0] as PerformanceResourceTiming | undefined;
+    if (entry && entry.responseEnd > 0) arrived();
+    const google = ready();
+    if (google) finish(google);
   });
   return loader;
 }
