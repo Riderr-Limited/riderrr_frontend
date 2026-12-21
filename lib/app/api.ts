@@ -1,15 +1,16 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { clearSession, getAccessToken, getRefreshToken, writeTokens } from "./storage";
 
-import { API_BASE, SOCKET_URL } from "@/lib/api-base";
+import { API_BASE, SOCKET_URL, getServerUrl, installFailover, useServerUrl } from "@/lib/api-base";
 
-export { API_BASE, SOCKET_URL };
+export { API_BASE, SOCKET_URL, getServerUrl, useServerUrl };
 
 export const api = axios.create({
   baseURL: API_BASE,
   headers: { "Content-Type": "application/json" },
   timeout: 45000,
 });
+installFailover(api);
 
 let onSessionExpired: (() => void) | null = null;
 

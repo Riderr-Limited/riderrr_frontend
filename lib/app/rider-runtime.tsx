@@ -2,7 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
-import { SOCKET_URL, errorMessage } from "./api";
+import { errorMessage, useServerUrl } from "./api";
 import { useInterval } from "./hooks";
 import type { Coords } from "./maps";
 import { errands as errandsApi, pod as podApi } from "./services";
@@ -462,11 +462,13 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
   }, [shouldLookForOffers]);
 
   // Live offers over Socket.IO: an event means "check now" (the server decides who sees what).
+  // Reconnects to the new server after a failover.
+  const serverUrl = useServerUrl();
   useEffect(() => {
     if (!isOnline || !canWork) return;
     const token = getAccessToken();
     if (!token) return;
-    const socket = io(SOCKET_URL, { auth: { token }, transports: ["websocket"], reconnectionDelayMax: 15000 });
+    const socket = io(serverUrl, { auth: { token }, transports: ["websocket"], reconnectionDelayMax: 15000 });
     const check = () => {
       pollOffers();
     };
@@ -475,7 +477,7 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
     return () => {
       socket.disconnect();
     };
-  }, [isOnline, canWork, pollOffers]);
+  }, [isOnline, canWork, pollOffers, serverUrl]);
 
   const dismissOffer = useCallback((id: string) => {
     dismissed.current.add(id);

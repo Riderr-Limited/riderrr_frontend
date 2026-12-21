@@ -6,7 +6,7 @@ import {
   writePortalTokens,
 } from "./storage";
 
-import { API_BASE } from "@/lib/api-base";
+import { API_BASE, installFailover } from "@/lib/api-base";
 
 /** Same backend as the web app (see lib/api-base.ts). */
 export { API_BASE };
@@ -17,6 +17,7 @@ export const portalApi = axios.create({
   headers: { "Content-Type": "application/json" },
   timeout: 45000,
 });
+installFailover(portalApi);
 
 let onSessionExpired: (() => void) | null = null;
 

@@ -1,5 +1,5 @@
 import axios from "axios";
-import { API_BASE } from "@/lib/api-base";
+import { API_BASE, installFailover } from "@/lib/api-base";
 
 export const api = axios.create({
   baseURL: API_BASE,
@@ -7,6 +7,7 @@ export const api = axios.create({
     "Content-Type": "application/json",
   },
 });
+installFailover(api);
 
 api.interceptors.response.use(
   (res) => res,

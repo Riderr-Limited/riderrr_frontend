@@ -31,7 +31,7 @@ The merchant developer portal: online shops sign up, verify their email, create 
 
 | Env var | Default | Used for |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | `https://backapi.riderr.ng/api` | The backend, for the whole site (read in `lib/api-base.ts`) |
+| `NEXT_PUBLIC_API_URL` | `https://backapi.riderr.ng/api` | The preferred backend. The site fails over to the other servers in `lib/api-base.ts` (and `GET /api/servers`) when it is down. An `http://` value, e.g. localhost, turns failover off |
 | `NEXT_PUBLIC_PORTAL_PAYMENT_DETAILS` | (none) | Riderr's bank details, shown on the Billing screen. Line breaks are kept |
 
 To try it without signing up, ask a backend developer for the demo merchant (`npm run seed-demo-merchant` in `riderr-backend`).

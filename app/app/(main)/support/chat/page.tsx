@@ -6,7 +6,7 @@ import { SendHorizontal } from "lucide-react";
 import { BackLink } from "@/components/app/BackLink";
 import { Notice, PageLoader, Spinner } from "@/components/app/ui";
 import { cn } from "@/lib/utils";
-import { SOCKET_URL } from "@/lib/app/api";
+import { useServerUrl } from "@/lib/app/api";
 import { formatTime } from "@/lib/app/format";
 import { support } from "@/lib/app/services";
 import { useSession } from "@/lib/app/session";
@@ -24,6 +24,8 @@ export default function LiveChatPage() {
   const [error, setError] = useState<string | null>(null);
   const socketRef = useRef<Socket | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  // Reconnects to the new server after a failover.
+  const serverUrl = useServerUrl();
 
   useEffect(() => {
     support
@@ -31,7 +33,7 @@ export default function LiveChatPage() {
       .then(setMessages)
       .catch(() => setMessages([]));
 
-    const socket = io(`${SOCKET_URL}/admin-chat`, {
+    const socket = io(`${serverUrl}/admin-chat`, {
       auth: { token: getAccessToken() },
       transports: ["websocket", "polling"],
       reconnection: true,
@@ -50,7 +52,7 @@ export default function LiveChatPage() {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, []);
+  }, [serverUrl]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
