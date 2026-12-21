@@ -1,12 +1,9 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { clearSession, getAccessToken, getRefreshToken, writeTokens } from "./storage";
 
-export const API_BASE = (
-  process.env.NEXT_PUBLIC_API_URL || "https://riderr-backend.onrender.com/api"
-).replace(/\/+$/, "");
+import { API_BASE, SOCKET_URL } from "@/lib/api-base";
 
-/** Socket.IO lives on the API host without the /api prefix. */
-export const SOCKET_URL = API_BASE.replace(/\/api$/, "");
+export { API_BASE, SOCKET_URL };
 
 export const api = axios.create({
   baseURL: API_BASE,

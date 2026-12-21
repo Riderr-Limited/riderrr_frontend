@@ -16,6 +16,7 @@ import { useState, useEffect } from "react";
 import NotificationModal from "@/components/notifications/NotificationModal";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { API_BASE } from "@/lib/api-base";
 
 export default function TopBar() {
   const { user, logout } = useAuth();
@@ -32,7 +33,7 @@ export default function TopBar() {
       if (!token) return;
 
       const response = await fetch(
-        "https://riderr-backend.onrender.com/api/notifications/unread-count",
+        `${API_BASE}/notifications/unread-count`,
         {
           headers: { Authorization: `Bearer ${token}` },
         },

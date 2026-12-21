@@ -6,10 +6,10 @@ import {
   writePortalTokens,
 } from "./storage";
 
-/** Same backend as the web app: NEXT_PUBLIC_API_URL, or production. */
-export const API_BASE = (
-  process.env.NEXT_PUBLIC_API_URL || "https://riderr-backend.onrender.com/api"
-).replace(/\/+$/, "");
+import { API_BASE } from "@/lib/api-base";
+
+/** Same backend as the web app (see lib/api-base.ts). */
+export { API_BASE };
 
 /** Axios client for the developer portal. Uses the portal's own tokens, never the app's. */
 export const portalApi = axios.create({

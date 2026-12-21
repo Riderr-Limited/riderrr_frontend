@@ -12,6 +12,7 @@ import {
   IconX,
   IconChecklist,
 } from "@tabler/icons-react";
+import { API_BASE } from "@/lib/api-base";
 //import { formatDistanceToNow } from 'date-fns'
 
 interface Notification {
@@ -70,8 +71,8 @@ export default function NotificationModal({
 
       const url =
         activeTab === "unread"
-          ? "https://riderr-backend.onrender.com/api/notifications?unreadOnly=true"
-          : "https://riderr-backend.onrender.com/api/notifications";
+          ? `${API_BASE}/notifications?unreadOnly=true`
+          : `${API_BASE}/notifications`;
 
       const response = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` },
@@ -124,7 +125,7 @@ export default function NotificationModal({
     try {
       const token = localStorage.getItem("access_token");
       await fetch(
-        `https://riderr-backend.onrender.com/api/notifications/${notificationId}/read`,
+        `${API_BASE}/notifications/${notificationId}/read`,
         {
           method: "PATCH",
           headers: { Authorization: `Bearer ${token}` },
@@ -140,7 +141,7 @@ export default function NotificationModal({
     try {
       const token = localStorage.getItem("access_token");
       await fetch(
-        "https://riderr-backend.onrender.com/api/notifications/mark-all-read",
+        `${API_BASE}/notifications/mark-all-read`,
         {
           method: "PATCH",
           headers: { Authorization: `Bearer ${token}` },

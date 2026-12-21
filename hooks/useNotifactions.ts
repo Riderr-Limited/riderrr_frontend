@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { API_BASE } from "@/lib/api-base";
 
 export function useNotifications() {
   const [unreadCount, setUnreadCount] = useState(0);
@@ -13,7 +14,7 @@ export function useNotifications() {
 
       setIsLoading(true);
       const response = await fetch(
-        "https://riderr-backend.onrender.com/api/notifications/unread-count",
+        `${API_BASE}/notifications/unread-count`,
         {
           headers: { Authorization: `Bearer ${token}` },
         },

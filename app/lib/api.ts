@@ -1,7 +1,8 @@
 import axios from "axios";
+import { API_BASE } from "@/lib/api-base";
 
 export const api = axios.create({
-  baseURL: "https://riderr-backend.onrender.com/api",
+  baseURL: API_BASE,
   headers: {
     "Content-Type": "application/json",
   },

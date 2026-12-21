@@ -1,4 +1,6 @@
 // lib/config.ts
+import { API_BASE } from "@/lib/api-base";
+
 interface ApiConfig {
   BASE_URL: string;
   ENDPOINTS: {
@@ -16,7 +18,7 @@ interface ApiConfig {
 }
 
 export const API_CONFIG: ApiConfig = {
-  BASE_URL: process.env.NEXT_PUBLIC_API_URL || "https://riderr-backend.onrender.com/api",
+  BASE_URL: API_BASE,
 
   // API Endpoints
   ENDPOINTS: {

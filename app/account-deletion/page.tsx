@@ -4,6 +4,7 @@ import Link from "next/link";
 import SiteNavbar from "@/components/layout/SiteNavbar";
 import SiteFooter from "@/components/layout/SiteFooter";
 import { useState } from "react";
+import { API_BASE } from "@/lib/api-base";
 import { COMPANY_ADDRESS, COMPANY_NAME, SUPPORT_PHONE } from "@/lib/site";
 
 const sections = [
@@ -106,7 +107,7 @@ function DeletionForm() {
     setStatus("");
 
     try {
-      const res = await fetch("https://riderr-backend.onrender.com/api/contact", {
+      const res = await fetch(`${API_BASE}/contact`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...formData, subject: "account-deletion-request" }),

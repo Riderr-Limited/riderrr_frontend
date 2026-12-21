@@ -9,6 +9,7 @@ import React, {
   ReactNode,
 } from "react";
 import { TokenUtils } from "@/lib/tokenUtils";
+import { API_BASE } from "@/lib/api-base";
 
 export interface User {
   _id: string;
@@ -94,8 +95,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// API base URL - adjust based on your environment
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
+const API_URL = API_BASE;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
