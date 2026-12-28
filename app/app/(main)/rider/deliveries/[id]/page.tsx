@@ -7,6 +7,7 @@ import { ArrowLeft, CheckCircle2, LifeBuoy, MessageSquare, Navigation, Phone, XC
 import { toast } from "sonner";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { RouteMap } from "@/components/app/RouteMap";
+import { StopList } from "@/components/app/StopList";
 import { OfflineDuringJobNotice } from "@/components/app/rider/kit";
 import { HandoverCodeModal } from "@/components/app/rider/HandoverCodeModal";
 import { Button, KeyValue, Modal, Notice, PageLoader, ReasonModal, StatusBadge } from "@/components/app/ui";
@@ -15,6 +16,7 @@ import { formatDateTime, humanize, naira, riderDeliveryStatus, shortRef } from "
 import { directionsUrl } from "@/lib/app/maps";
 import { useRider } from "@/lib/app/rider-runtime";
 import { apiCode, riderApi } from "@/lib/app/rider-api";
+import { currentStop, hasStops, shortAddress, stopsOf } from "@/lib/app/stops";
 
 export default function RiderDeliveryPage() {
   const { id } = useParams<{ id: string }>();
@@ -32,6 +34,7 @@ export default function RiderDeliveryPage() {
   const [rescueError, setRescueError] = useState<string | null>(null);
   const [rescueSent, setRescueSent] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [switching, setSwitching] = useState<string | null>(null);
 
   // Keep this delivery fresh while the page is open.
   useEffect(() => {
@@ -63,8 +66,17 @@ export default function RiderDeliveryPage() {
   const customerPhone = delivery.customerPhone || delivery.pickup?.phone;
   const dropoffPhone = delivery.dropoff?.phone || delivery.recipientPhone;
 
-  const afterStep = async (pickedUp: boolean) => {
-    if (pickedUp) toast.success("Marked as picked up. Head to the drop-off.");
+  // Several drop-offs: `dropoff` is the one to do now; it moves on after each delivery.
+  const multi = hasStops(delivery);
+  const stops = stopsOf(delivery);
+  const stop = currentStop(delivery);
+
+  const afterStep = async (pickedUp: boolean, result?: Awaited<ReturnType<typeof riderApi.delivered>>["data"]) => {
+    if (!pickedUp && result?.allDelivered === false) {
+      const left = result.stopsRemaining ?? 0;
+      const next = result.delivery?.recipientName || shortAddress(result.delivery?.dropoff?.address);
+      toast.success(`Delivered. ${left} ${left === 1 ? "stop" : "stops"} left.${next ? ` Next: ${next}.` : ""}`);
+    } else if (pickedUp) toast.success(multi ? "Marked as picked up. Head to the first stop." : "Marked as picked up. Head to the drop-off.");
     else
       toast.success(
         delivery.payment?.method === "cash"
@@ -81,9 +93,9 @@ export default function RiderDeliveryPage() {
   const advance = async () => {
     setActing(true);
     try {
+      const res = toPickup ? null : await riderApi.delivered(delivery._id);
       if (toPickup) await riderApi.pickedUp(delivery._id);
-      else if (inTransit) await riderApi.delivered(delivery._id);
-      await afterStep(toPickup);
+      await afterStep(toPickup, res?.data);
     } catch (e) {
       if (apiCode(e) === "CODE_REQUIRED") {
         setCodeRequired(true);
@@ -99,9 +111,27 @@ export default function RiderDeliveryPage() {
 
   /** With the customer's code (or scanned QR). Errors go back to the code screen. */
   const advanceWithCode = async (code: string) => {
-    if (codeStep === "pickup") await riderApi.pickedUp(delivery._id, code);
-    else await riderApi.delivered(delivery._id, code);
-    await afterStep(codeStep === "pickup");
+    if (codeStep === "pickup") {
+      await riderApi.pickedUp(delivery._id, code);
+      await afterStep(true);
+    } else {
+      const res = await riderApi.delivered(delivery._id, code);
+      await afterStep(false, res.data);
+    }
+  };
+
+  const goToStop = async (stopId: string) => {
+    setSwitching(stopId);
+    try {
+      await riderApi.setNextStop(delivery._id, stopId);
+      await refreshDeliveries();
+      toast.success("Next stop changed.");
+    } catch (e) {
+      toast.error(errorMessage(e, "We couldn't change the next stop."));
+      refreshDeliveries();
+    } finally {
+      setSwitching(null);
+    }
   };
 
   // Deliveries with handover codes need the pickup and delivery codes.
@@ -149,6 +179,7 @@ export default function RiderDeliveryPage() {
         <RouteMap
           pickup={delivery.pickup}
           dropoff={delivery.dropoff}
+          stops={stops}
           self={location}
           className="h-64 rounded-lg border border-brand-hairline sm:h-80 lg:h-[460px]"
         />
@@ -157,9 +188,10 @@ export default function RiderDeliveryPage() {
           {(toPickup || inTransit) && <OfflineDuringJobNotice />}
           {!done && target && (
             <div className="rounded-lg border border-brand-hairline p-4">
-              <p className="dash-eyebrow">{toPickup ? "Next: pick up from" : "Next: deliver to"}</p>
+              <p className="dash-eyebrow">{toPickup ? "Next: pick up from" : multi && stop ? `Stop ${stop.order} of ${stops.length}: deliver to` : "Next: deliver to"}</p>
               <p className="mt-1 text-sm font-medium">{target.address}</p>
               {target.name && <p className="text-[13px] text-brand-ink-muted">{target.name}</p>}
+              {target.instructions && <p className="mt-1 text-[13px] text-brand-ink-muted">{target.instructions}</p>}
               <div className="mt-3 flex flex-wrap gap-2">
                 <a href={directionsUrl(target.lat, target.lng)} target="_blank" rel="noreferrer" className="dash-btn dash-btn-secondary dash-btn-sm">
                   <Navigation aria-hidden className="size-3.5" />
@@ -177,7 +209,7 @@ export default function RiderDeliveryPage() {
                 </Link>
               </div>
               <Button className="mt-4" size="lg" block onClick={() => beginStep(toPickup ? "pickup" : "deliver")}>
-                {toPickup ? "I've picked it up" : "Mark as delivered"}
+                {toPickup ? "I've picked it up" : multi && stop ? `Mark stop ${stop.order} as delivered` : "Mark as delivered"}
               </Button>
             </div>
           )}
@@ -192,7 +224,31 @@ export default function RiderDeliveryPage() {
           {status === "rescue_requested" && <Notice tone="warning">Help requested. Another rider is being sent to take over this delivery.</Notice>}
 
           <div className="rounded-lg border border-brand-hairline p-4">
-            <RouteStops pickup={delivery.pickup?.address} dropoff={delivery.dropoff?.address} />
+            {multi ? (
+              <StopList
+                pickup={delivery.pickup?.address}
+                stops={stops}
+                currentId={done ? undefined : stop?._id}
+                extra={(s) =>
+                  done || s.status === "delivered" ? null : (
+                    <div className="mt-1 flex flex-wrap gap-x-4 text-[13px] font-medium text-brand-primary">
+                      {s.phone && (
+                        <a href={`tel:${s.phone}`} className="hover:underline">
+                          Call {s.phone}
+                        </a>
+                      )}
+                      {inTransit && s._id && s._id !== stop?._id && (
+                        <button type="button" className="hover:underline disabled:opacity-60" disabled={!!switching} onClick={() => goToStop(s._id!)}>
+                          {switching === s._id ? "Changing…" : "Go here next"}
+                        </button>
+                      )}
+                    </div>
+                  )
+                }
+              />
+            ) : (
+              <RouteStops pickup={delivery.pickup?.address} dropoff={delivery.dropoff?.address} />
+            )}
             <div className="mt-3 divide-y divide-brand-hairline border-t border-brand-hairline">
               <KeyValue label="Customer">
                 {delivery.customerName || delivery.pickup?.name || "—"}
@@ -205,7 +261,7 @@ export default function RiderDeliveryPage() {
                   </>
                 )}
               </KeyValue>
-              {dropoffPhone && (
+              {!multi && dropoffPhone && (
                 <KeyValue label="Recipient">
                   <a href={`tel:${dropoffPhone}`} className="text-brand-primary hover:underline">
                     {dropoffPhone}
@@ -214,7 +270,7 @@ export default function RiderDeliveryPage() {
               )}
               {(delivery.itemType || delivery.itemDetails?.type) && <KeyValue label="Item">{delivery.itemType ?? delivery.itemDetails?.type}</KeyValue>}
               <KeyValue label="Payment">{delivery.payment?.method ? humanize(delivery.payment.method) : "—"}</KeyValue>
-              <KeyValue label="Fare" strong>
+              <KeyValue label="You receive" strong>
                 {naira(delivery.fare?.totalFare)}
               </KeyValue>
               {delivery.estimatedDistanceKm ? <KeyValue label="Distance">{delivery.estimatedDistanceKm.toFixed(1)} km</KeyValue> : null}
@@ -267,7 +323,9 @@ export default function RiderDeliveryPage() {
         <p className="text-sm text-brand-ink-secondary">
           {confirmStep === "pickup"
             ? "Only confirm once you have the package with you."
-            : "Only confirm once the package is with the recipient. The customer will be asked to confirm receipt."}
+            : multi
+              ? `Only confirm once ${stop?.name || "this recipient"} has their package.`
+              : "Only confirm once the package is with the recipient. The customer will be asked to confirm receipt."}
         </p>
         {confirmStep === "deliver" && delivery.payment?.method === "cash" && (
           <Notice tone="warning" className="mt-3">
@@ -280,6 +338,7 @@ export default function RiderDeliveryPage() {
         open={!!codeStep}
         stage={codeStep === "pickup" ? "pickup" : "dropoff"}
         deliveryId={delivery._id}
+        recipient={multi ? stop?.name : undefined}
         cashToCollect={delivery.payment?.method === "cash" ? delivery.fare?.totalFare : undefined}
         onClose={() => setCodeStep(null)}
         submit={advanceWithCode}

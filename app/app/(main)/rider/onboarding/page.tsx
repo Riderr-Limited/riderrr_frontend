@@ -11,6 +11,7 @@ import { FilePick, Panel, checkUpload } from "@/components/app/rider/kit";
 import { api, errorMessage } from "@/lib/app/api";
 import { humanize } from "@/lib/app/format";
 import { apiCode, riderApi, type CheckStatus, type KycStatus, type VehicleDetails, type VehicleType } from "@/lib/app/rider-api";
+import { PLATE_HINT, isValidPlate, normalizePlate } from "@/lib/app/plate";
 import { useRider } from "@/lib/app/rider-runtime";
 import { useSession } from "@/lib/app/session";
 
@@ -192,7 +193,8 @@ function NinStep({ kyc, onDone }: { kyc: KycStatus; onDone: (k: KycStatus | null
     } catch (err) {
       const code = apiCode(err);
       if (code === "NIN_NAME_MISMATCH") setMismatch(true);
-      setError(kycError(err, "We couldn't check your NIN."));
+      // Already verified (e.g. in the app): reloading the status moves on to the next step.
+      if (code !== "NIN_ALREADY_VERIFIED") setError(kycError(err, "We couldn't check your NIN."));
       // Refresh so the attempts counter is current.
       await onDone(null);
     } finally {
@@ -230,7 +232,6 @@ function NinStep({ kyc, onDone }: { kyc: KycStatus; onDone: (k: KycStatus | null
             id="nin"
             inputMode="numeric"
             autoComplete="off"
-            maxLength={11}
             className="dash-input h-11 tracking-[0.2em] tabular-nums"
             placeholder="11 digits"
             value={nin}
@@ -346,12 +347,12 @@ function VehicleStep({ kyc, onDone }: { kyc: KycStatus; onDone: (k: KycStatus | 
   const submit = async () => {
     setError(null);
     if (!photo && !papers && missing.length) return setError("Add your vehicle photo and registration papers.");
-    if (details.plateNumber && details.plateNumber.trim().length < 5) return setError("Plate numbers are at least 5 characters.");
+    if (!isValidPlate(details.plateNumber ?? "")) return setError(PLATE_HINT);
     const year = details.vehicleYear;
     if (year && (year < 1980 || year > new Date().getFullYear() + 1)) return setError("Enter a valid vehicle year.");
     setBusy(true);
     try {
-      const next = await riderApi.submitVehicle({ ...(photo ? { vehicle_photo: photo } : {}), ...(papers ? { vehicle_registration: papers } : {}) }, details);
+      const next = await riderApi.submitVehicle({ ...(photo ? { vehicle_photo: photo } : {}), ...(papers ? { vehicle_registration: papers } : {}) }, { ...details, plateNumber: normalizePlate(details.plateNumber ?? "") });
       setPhoto(null);
       setPapers(null);
       if (next.checks?.vehicle.missing?.length) toast.success("Saved. Add the remaining document to finish.");

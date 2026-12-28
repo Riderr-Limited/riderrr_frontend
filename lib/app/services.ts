@@ -25,11 +25,14 @@ export interface DeliveryRequestPayload {
   pickupLng: number;
   pickupName: string;
   pickupPhone: string;
-  dropoffAddress: string;
-  dropoffLat: number;
-  dropoffLng: number;
-  recipientName: string;
-  recipientPhone: string;
+  /** One drop-off. Leave these out when sending `stops`. */
+  dropoffAddress?: string;
+  dropoffLat?: number;
+  dropoffLng?: number;
+  recipientName?: string;
+  recipientPhone?: string;
+  /** 2 to 5 drop-offs, delivered in this order. */
+  stops?: { address: string; lat: number; lng: number; recipientName: string; recipientPhone: string; itemDescription?: string }[];
   companyId?: string | null;
   itemWeight: number;
   itemValue: number;
@@ -41,6 +44,9 @@ export interface DeliveryRequestPayload {
   scheduledFor?: string;
   quoteId?: string;
   expectedFare?: number;
+  /** Let riders accept or counter `offerAmount`; the customer pays after choosing one. Not for scheduled deliveries. */
+  negotiate?: boolean;
+  offerAmount?: number;
 }
 
 export interface HandoverCode {
@@ -57,6 +63,8 @@ export interface DeliveryCodes {
   referenceId?: string;
   pickup: HandoverCode;
   dropoff: HandoverCode;
+  /** Several drop-offs: a different code for each recipient. */
+  stops?: (HandoverCode & { stopId: string; order: number; name?: string; phone?: string; address?: string; itemDescription?: string })[];
 }
 
 export interface CheckoutLink {
@@ -95,8 +103,10 @@ export const deliveries = {
   quote: async (payload: {
     pickupLat: number;
     pickupLng: number;
-    dropoffLat: number;
-    dropoffLng: number;
+    dropoffLat?: number;
+    dropoffLng?: number;
+    /** Several drop-offs, instead of dropoffLat / dropoffLng. */
+    stops?: { lat: number; lng: number }[];
     itemType: string;
     itemWeight: number;
   }) => (await api.post<Envelope<FareQuote>>("/deliveries/calculate-fare", payload)).data,
@@ -107,6 +117,9 @@ export const deliveries = {
   request: async (payload: DeliveryRequestPayload) =>
     (await api.post("/deliveries/request", payload)).data as Envelope<{
       delivery: Delivery;
+      deliveryId?: string;
+      /** "wait_for_offers" for a negotiated booking: nothing to pay yet. */
+      nextAction?: string;
       requiresPayment?: boolean;
       payment?: { nextAction?: string; reference?: string };
     }>,

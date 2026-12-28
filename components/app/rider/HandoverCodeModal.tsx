@@ -19,6 +19,7 @@ export function HandoverCodeModal({
   open,
   stage,
   deliveryId,
+  recipient,
   cashToCollect,
   onClose,
   submit,
@@ -26,14 +27,16 @@ export function HandoverCodeModal({
   open: boolean;
   stage: Stage;
   deliveryId: string;
+  /** Several drop-offs: whose code to ask for. */
+  recipient?: string;
   cashToCollect?: number;
   onClose: () => void;
   submit: (code: string) => Promise<void>;
 }) {
-  return open ? <Body stage={stage} deliveryId={deliveryId} cashToCollect={cashToCollect} onClose={onClose} submit={submit} /> : null;
+  return open ? <Body stage={stage} deliveryId={deliveryId} recipient={recipient} cashToCollect={cashToCollect} onClose={onClose} submit={submit} /> : null;
 }
 
-function Body({ stage, deliveryId, cashToCollect, onClose, submit }: { stage: Stage; deliveryId: string; cashToCollect?: number; onClose: () => void; submit: (code: string) => Promise<void> }) {
+function Body({ stage, deliveryId, recipient, cashToCollect, onClose, submit }: { stage: Stage; deliveryId: string; recipient?: string; cashToCollect?: number; onClose: () => void; submit: (code: string) => Promise<void> }) {
   const [code, setCode] = useState("");
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -41,6 +44,7 @@ function Body({ stage, deliveryId, cashToCollect, onClose, submit }: { stage: St
   const [locked, setLocked] = useState(false);
   const inputId = useId();
   const pickup = stage === "pickup";
+  const who = pickup ? "the sender" : recipient || "the recipient";
 
   const send = async (raw: string) => {
     const value = normaliseHandoverCode(raw);
@@ -56,7 +60,7 @@ function Body({ stage, deliveryId, cashToCollect, onClose, submit }: { stage: St
         setError(errorMessage(e, "Too many wrong codes. This step is locked."));
       } else if (c === "CODE_INVALID") {
         const left = apiErrorBody<{ attemptsLeft?: number }>(e)?.attemptsLeft;
-        setError(`That code is wrong.${typeof left === "number" ? ` ${left} ${left === 1 ? "try" : "tries"} left.` : ""} Check it with the ${pickup ? "sender" : "recipient"}.`);
+        setError(`That code is wrong.${typeof left === "number" ? ` ${left} ${left === 1 ? "try" : "tries"} left.` : ""} Check it with ${who}.`);
         setCode("");
       } else if (c === "CODE_REQUIRED") {
         setError("Enter the code to continue.");
@@ -93,7 +97,7 @@ function Body({ stage, deliveryId, cashToCollect, onClose, submit }: { stage: St
       open
       onClose={() => !busy && onClose()}
       title={pickup ? "Confirm pickup" : "Confirm delivery"}
-      description={pickup ? "Ask the sender for the pickup code, or scan their QR code." : "Ask the recipient for the delivery code, or scan their QR code."}
+      description={pickup ? "Ask the sender for the pickup code, or scan their QR code." : `Ask ${who} for the delivery code, or scan their QR code.`}
       size="sm"
       footer={
         locked ? (

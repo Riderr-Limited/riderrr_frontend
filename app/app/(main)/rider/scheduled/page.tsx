@@ -9,6 +9,7 @@ import { errorMessage } from "@/lib/app/api";
 import { formatDateTime, formatTime, humanize, naira } from "@/lib/app/format";
 import { getCurrentPosition } from "@/lib/app/maps";
 import { apiCode, riderApi, type ScheduledItem } from "@/lib/app/rider-api";
+import { dropoffSummary } from "@/lib/app/stops";
 import { useRider } from "@/lib/app/rider-runtime";
 
 type Tab = "available" | "booked";
@@ -164,7 +165,7 @@ export default function ScheduledPage() {
                   {tab === "booked" && item.releaseAt && <StatusBadge tone="info">Yours at {formatTime(item.releaseAt)}</StatusBadge>}
                 </div>
               </div>
-              <RouteStops pickup={item.pickup?.address} dropoff={item.dropoff?.address} className="mt-3" />
+              <RouteStops pickup={item.pickup?.address} dropoff={dropoffSummary(item)} className="mt-3" />
               {(item.item?.type || item.item?.description) && (
                 <p className="mt-2 flex items-center gap-1.5 text-[13px] text-brand-ink-muted">
                   <Package aria-hidden className="size-3.5" />

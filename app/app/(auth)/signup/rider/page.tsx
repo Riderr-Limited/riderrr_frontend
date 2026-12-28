@@ -11,6 +11,7 @@ import { useQueryParam } from "@/lib/app/hooks";
 import { apiCode, type VehicleType } from "@/lib/app/rider-api";
 import { useSession } from "@/lib/app/session";
 import { PHONE_HINT, isValidNigerianPhone, normalizeNigerianPhone } from "@/lib/app/format";
+import { PLATE_HINT, isValidPlate, normalizePlate } from "@/lib/app/plate";
 import { AccountTypePill } from "@/components/auth/AuthFrame";
 
 const VEHICLES: { value: VehicleType; label: string }[] = [
@@ -55,7 +56,7 @@ export default function RiderSignupPage() {
     if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return "Enter a valid email address.";
     if (!isValidNigerianPhone(form.phone)) return PHONE_HINT;
     if (form.password.length < 8) return "Use at least 8 characters for your password.";
-    if (form.plateNumber.replace(/\s/g, "").length < 5) return "Enter your plate number (at least 5 characters).";
+    if (!isValidPlate(form.plateNumber)) return PLATE_HINT;
     if (!form.vehicleColor.trim()) return "Enter your vehicle's colour.";
     if (!agreed) return "Please accept the terms to continue.";
     return null;
@@ -76,7 +77,7 @@ export default function RiderSignupPage() {
         phone: normalizeNigerianPhone(form.phone),
         password: form.password,
         vehicleType: form.vehicleType,
-        plateNumber: form.plateNumber.trim().toUpperCase(),
+        plateNumber: normalizePlate(form.plateNumber),
         vehicleColor: form.vehicleColor.trim(),
         ...(form.referralCode.trim() ? { referralCode: form.referralCode.trim() } : {}),
       });

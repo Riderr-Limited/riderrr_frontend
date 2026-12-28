@@ -24,8 +24,15 @@ function notificationHref(n: AppNotification, isRider: boolean): string | null {
     if (type === "document_rejected") return "/app/rider/documents";
     if (type === "vehicle_rejected" || type === "driver_approved") return type === "driver_approved" ? "/app/rider" : "/app/rider/onboarding";
     if (type === "reward_earned") return "/app/rider/rewards";
-    if (type.startsWith("scheduled_")) return id("deliveryId") ? `/app/rider/deliveries/${id("deliveryId")}` : "/app/rider/scheduled";
+    // Only an assigned one is the rider's job; the rest are in the marketplace.
+    if (type === "scheduled_assigned" && id("deliveryId")) return `/app/rider/deliveries/${id("deliveryId")}`;
+    if (type.startsWith("scheduled_")) return "/app/rider/scheduled";
+    // Not (or no longer) this rider's job, so there's no delivery page to open.
+    if (["offer_selected", "offer_declined", "negotiation_payment_lapsed", "delivery_rejected", "delivery_cancelled"].includes(type)) return "/app/rider";
     if (type.startsWith("shift_") || type === "pause_ended") return "/app/rider";
+    if (/kyc|guarantor|verification/i.test(type)) return "/app/rider/onboarding";
+    if (/commission/i.test(type)) return "/app/rider/commission";
+    if (/payout|withdraw|earnings_added/i.test(type)) return "/app/rider/earnings";
     if (id("rideId")) return `/app/rider/rides/${id("rideId")}`;
     if (id("deliveryId")) return `/app/rider/deliveries/${id("deliveryId")}`;
     if (id("errandId")) return "/app/rider/jobs?tab=errands";

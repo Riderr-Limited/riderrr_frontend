@@ -40,13 +40,37 @@ export interface Stop {
   lat: number;
   lng: number;
   instructions?: string;
+  /** Several drop-offs: which of `stops` this is. */
+  stopId?: string;
+}
+
+/** One of several drop-offs. */
+export interface DeliveryStop extends Stop {
+  _id?: string;
+  order: number;
+  itemDescription?: string;
+  status?: "pending" | "delivered";
+  deliveredAt?: string;
+}
+
+/** A price the customer and riders agree on (lib/app/negotiation.ts). */
+export interface DeliveryNegotiation {
+  enabled?: boolean;
+  status?: "open" | "awaiting_payment" | "agreed" | "expired";
+  customerOffer?: number;
+  agreedFare?: number;
+  expiresAt?: string;
 }
 
 export interface Delivery {
   _id: string;
   status: string;
   pickup: Stop;
+  /** With several stops, the one the rider is heading to now. */
   dropoff: Stop;
+  /** Only when there's more than one drop-off. */
+  stops?: DeliveryStop[];
+  negotiation?: DeliveryNegotiation | null;
   createdAt: string;
   updatedAt?: string;
   itemType?: string;
@@ -83,6 +107,11 @@ export interface FareQuote {
   fare?: { totalFare?: number; formatted?: string };
   distance?: { formatted?: string };
   estimatedDuration?: { formatted?: string };
+  fareBreakdown?: { label: string; amount: number }[];
+  /** For "offer your price" (servers with negotiation only). */
+  negotiation?: { recommendedFare: number; minOffer: number; maxOffer: number } | null;
+  /** Several stops: a shorter order, as positions in the `stops` sent. */
+  suggestedOrder?: { order: number[]; savesKm: number; savesFare: number } | null;
 }
 
 export interface BankDetails {

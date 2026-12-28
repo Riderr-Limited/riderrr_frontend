@@ -88,7 +88,7 @@ export default function PaymentDonePage() {
   // Paid: go back to the booking.
   useEffect(() => {
     if (state.kind !== "paid") return;
-    toast.success("Payment received. We're finding you a rider.");
+    toast.success("Payment received.");
     const t = window.setTimeout(() => router.replace(returnTo), 1800);
     return () => window.clearTimeout(t);
   }, [state.kind, returnTo, router]);
@@ -164,7 +164,7 @@ export default function PaymentDonePage() {
           <p className="mt-1 text-sm text-brand-ink-muted">
             {redirectStatus === "cancelled"
               ? "It looks like the payment page was closed before paying."
-              : "Bank transfers and USSD can take a few minutes. We'll start finding a rider as soon as it arrives."}
+              : "Bank transfers and USSD can take a few minutes. Your booking goes ahead as soon as it arrives."}
           </p>
           <div className="mt-6 flex flex-col gap-2">
             <Button onClick={checkAgain}>Check again</Button>

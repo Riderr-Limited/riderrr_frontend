@@ -49,49 +49,60 @@ export function HandoverCodes({ deliveryId, refreshKey, recipientPhone }: { deli
     return <p className="rounded-lg border border-brand-hairline p-4 text-sm text-brand-ink-muted">Your handover codes couldn&apos;t be loaded. Pull to refresh in a moment.</p>;
   }
 
-  const shareText = `Your Riderr delivery code is ${codes.dropoff.code}. Give it to the rider only when your package arrives.${codes.referenceId ? ` (Ref ${codes.referenceId})` : ""}`;
-  const phone = recipientPhone?.replace(/^0/, "234").replace(/\D/g, "");
+  const ref = codes.referenceId ? ` (Ref ${codes.referenceId})` : "";
+  const shareText = (code: string, name?: string) => `${name ? `Hi ${name}, your` : "Your"} Riderr delivery code is ${code}. Give it to the rider only when your package arrives.${ref}`;
 
   return (
     <section className="rounded-lg border border-brand-hairline p-4">
       <h2 className="text-sm font-semibold">Handover codes</h2>
-      <p className="mt-0.5 text-[13px] text-brand-ink-muted">The rider scans or types these to confirm pickup and delivery. Only share each one at that moment.</p>
+      <p className="mt-0.5 text-[13px] text-brand-ink-muted">
+        {codes.stops
+          ? "Each recipient has their own code. Send it to them, and they show it to the rider when their package arrives."
+          : "The rider scans or types these to confirm pickup and delivery. Only share each one at that moment."}
+      </p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <CodeCard title="Pickup code" hint={codes.pickup.who ?? "Give this to the rider when they collect the item"} code={codes.pickup} />
-        <CodeCard
-          title="Delivery code"
-          hint={codes.dropoff.who ?? "The recipient gives this to the rider when the item arrives"}
-          code={codes.dropoff}
-          actions={
-            !codes.dropoff.verified &&
-            !codes.dropoff.locked && (
-              <div className="mt-3 flex flex-wrap justify-center gap-2">
-                <a
-                  href={`https://wa.me/${phone ?? ""}?text=${encodeURIComponent(shareText)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="dash-btn dash-btn-secondary dash-btn-sm"
-                >
-                  <MessageCircle aria-hidden className="size-3.5" /> WhatsApp
-                </a>
-                <a href={`sms:${recipientPhone ?? ""}?body=${encodeURIComponent(shareText)}`} className="dash-btn dash-btn-secondary dash-btn-sm">
-                  SMS
-                </a>
-                {typeof navigator !== "undefined" && "share" in navigator && (
-                  <button
-                    type="button"
-                    className="dash-btn dash-btn-secondary dash-btn-sm"
-                    onClick={() => navigator.share({ title: "Riderr delivery code", text: shareText }).catch(() => {})}
-                  >
-                    <Share2 aria-hidden className="size-3.5" /> Share
-                  </button>
-                )}
-              </div>
-            )
-          }
-        />
+        {codes.stops ? (
+          codes.stops.map((stop) => (
+            <CodeCard
+              key={stop.stopId}
+              title={`${stop.order}. ${stop.name || "Delivery code"}`}
+              hint={[stop.address, stop.itemDescription].filter(Boolean).join(" · ")}
+              code={stop}
+              actions={<ShareCode code={stop} phone={stop.phone} text={shareText(stop.code, stop.name)} />}
+            />
+          ))
+        ) : (
+          <CodeCard
+            title="Delivery code"
+            hint={codes.dropoff.who ?? "The recipient gives this to the rider when the item arrives"}
+            code={codes.dropoff}
+            actions={<ShareCode code={codes.dropoff} phone={recipientPhone} text={shareText(codes.dropoff.code)} />}
+          />
+        )}
       </div>
     </section>
+  );
+}
+
+/** Send a delivery code to its recipient. Nothing to share once it's used or locked. */
+function ShareCode({ code, phone, text }: { code: HandoverCode; phone?: string; text: string }) {
+  if (code.verified || code.locked) return null;
+  const whatsapp = phone?.replace(/^0/, "234").replace(/\D/g, "") ?? "";
+  return (
+    <div className="mt-3 flex flex-wrap justify-center gap-2">
+      <a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="dash-btn dash-btn-secondary dash-btn-sm">
+        <MessageCircle aria-hidden className="size-3.5" /> WhatsApp
+      </a>
+      <a href={`sms:${phone ?? ""}?body=${encodeURIComponent(text)}`} className="dash-btn dash-btn-secondary dash-btn-sm">
+        SMS
+      </a>
+      {typeof navigator !== "undefined" && "share" in navigator && (
+        <button type="button" className="dash-btn dash-btn-secondary dash-btn-sm" onClick={() => navigator.share({ title: "Riderr delivery code", text }).catch(() => {})}>
+          <Share2 aria-hidden className="size-3.5" /> Share
+        </button>
+      )}
+    </div>
   );
 }
 

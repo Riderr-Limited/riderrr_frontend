@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Button, Notice } from "@/components/app/ui";
 import { PasswordInput } from "@/components/app/auth/PasswordInput";
 import { errorMessage } from "@/lib/app/api";
+import { useQueryParam } from "@/lib/app/hooks";
 import { useSession } from "@/lib/app/session";
 import { PHONE_HINT, isValidNigerianPhone, normalizeNigerianPhone } from "@/lib/app/format";
 import { AccountTypePill } from "@/components/auth/AuthFrame";
@@ -14,6 +15,10 @@ export default function SignupPage() {
   const router = useRouter();
   const { user, hydrated, signup } = useSession();
   const [form, setForm] = useState({ name: "", email: "", phone: "", password: "", confirm: "" });
+  // Invite code: from an invite link (?ref=CODE), or typed.
+  const ref = useQueryParam("ref");
+  const [typedCode, setTypedCode] = useState<string | null>(null);
+  const referralCode = (typedCode ?? ref ?? "").toUpperCase();
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +51,7 @@ export default function SignupPage() {
     setBusy(true);
     try {
       const email = form.email.trim();
-      await signup({ name: form.name.trim(), email, phone: normalizeNigerianPhone(form.phone), password: form.password });
+      await signup({ name: form.name.trim(), email, phone: normalizeNigerianPhone(form.phone), password: form.password, referralCode: referralCode.trim() || undefined });
       router.replace(`/app/verify?email=${encodeURIComponent(email)}`);
     } catch (err) {
       setError(errorMessage(err, "We couldn't create your account. Please try again."));
@@ -98,6 +103,12 @@ export default function SignupPage() {
             Confirm password
           </label>
           <PasswordInput id="confirm" value={form.confirm} onChange={set("confirm")} autoComplete="new-password" />
+        </div>
+        <div>
+          <label htmlFor="referral" className="dash-label">
+            Invite code <span className="font-normal text-brand-ink-faint">(optional)</span>
+          </label>
+          <input id="referral" className="dash-input h-11 uppercase" autoComplete="off" maxLength={16} value={referralCode} onChange={(e) => setTypedCode(e.target.value)} />
         </div>
 
         <label className="flex items-start gap-2.5 text-sm text-brand-ink-muted">

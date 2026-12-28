@@ -8,13 +8,17 @@ import { toast } from "sonner";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { HandoverCodes } from "@/components/app/customer/HandoverCodes";
 import { ConfirmReceiptModal } from "@/components/app/customer/ConfirmReceiptModal";
+import { OffersPanel } from "@/components/app/customer/OffersPanel";
 import { RouteMap } from "@/components/app/RouteMap";
+import { StopList } from "@/components/app/StopList";
 import { Button, KeyValue, Notice, PageLoader, ReasonModal, Spinner, StatusBadge } from "@/components/app/ui";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/app/api";
-import { deliveryStatus, formatDateTime, humanize, initials, isPaymentSettled, naira, shortRef } from "@/lib/app/format";
+import { customerDeliveryStatus, formatDateTime, humanize, initials, isPaymentSettled, naira, shortRef } from "@/lib/app/format";
 import { useInterval } from "@/lib/app/hooks";
+import { isAwaitingAgreedPayment, isTakingOffers } from "@/lib/app/negotiation";
 import { deliveries } from "@/lib/app/services";
+import { currentStop, deliveredCount, hasStops, stopsOf } from "@/lib/app/stops";
 import { apiCode, apiErrorBody } from "@/lib/app/rider-api";
 import { AlreadyPaidError, PAYMENT_METHOD_LABEL, startCheckout } from "@/lib/app/checkout";
 import type { Delivery } from "@/lib/app/types";
@@ -65,7 +69,7 @@ export default function TrackDeliveryPage() {
         else throw e;
       }
       if (d) {
-        if (lastStatus.current === "created" && d.status === "assigned") toast.success("A rider accepted your delivery.");
+        if (lastStatus.current === "created" && d.status === "assigned") toast.success(d.negotiation?.enabled ? "Your rider is on the way to the pickup." : "A rider accepted your delivery.");
         // The rider cancelled before pickup: the delivery goes back out to other riders at no extra cost.
         if (lastStatus.current === "assigned" && d.status === "created") {
           toast.info("Your rider cancelled. Finding you another one.");
@@ -96,10 +100,13 @@ export default function TrackDeliveryPage() {
   const paid = !!delivery && isPaymentSettled(delivery);
   const scheduled = !!delivery?.schedule?.hold && status === "created";
 
+  // Negotiated and paid: the chosen rider is being assigned, so there's nobody to search for.
+  const assigning = !!delivery && paid && isAwaitingAgreedPayment(delivery);
+
   // While nobody has accepted, send it out again every minute (best riders first).
   // Not before it's paid (it isn't sent to riders yet) or while it's scheduled (SCHEDULED).
   useEffect(() => {
-    if (status !== "created" || !paid || scheduled) return;
+    if (status !== "created" || !paid || scheduled || assigning) return;
     const t = window.setTimeout(async () => {
       setRetrying(true);
       try {
@@ -123,7 +130,7 @@ export default function TrackDeliveryPage() {
     return () => window.clearTimeout(t);
     // load is recreated each render; the timer only needs to restart when these change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, attempt, retryTick, retryDelay, id, paid, scheduled]);
+  }, [status, attempt, retryTick, retryDelay, id, paid, scheduled, assigning]);
 
   const pay = async () => {
     setPaying(true);
@@ -158,12 +165,19 @@ export default function TrackDeliveryPage() {
 
   if (!delivery) return <PageLoader label="Loading your delivery" />;
 
-  const meta = deliveryStatus(status);
+  const meta = customerDeliveryStatus(delivery);
+  const takingOffers = isTakingOffers(delivery);
+  const agreed = isAwaitingAgreedPayment(delivery);
+  const multi = hasStops(delivery);
+  const stops = stopsOf(delivery);
+  const stop = currentStop(delivery);
+  const dropped = deliveredCount(delivery);
   const idx = stepIndex(status);
   const driver = delivery.driverDetails;
   const hasRider = !!driver?.name && status !== "created";
   const unpaid = !isPaymentSettled(delivery);
-  const canCancel = ["created", "assigned", "picked_up", "rescue_requested"].includes(status);
+  // Once a stop is delivered the server refuses to cancel (STOPS_ALREADY_DELIVERED).
+  const canCancel = ["created", "assigned", "picked_up", "rescue_requested"].includes(status) && dropped === 0;
   const finished = status === "completed" || status === "cancelled";
   const eta = delivery.estimatedDurationMin || delivery.estimatedTime;
 
@@ -189,6 +203,7 @@ export default function TrackDeliveryPage() {
           <RouteMap
             pickup={delivery.pickup}
             dropoff={delivery.dropoff}
+            stops={stops}
             rider={driver?.currentLocation}
             className="h-64 rounded-lg border border-brand-hairline sm:h-80 lg:h-[460px]"
           />
@@ -200,14 +215,16 @@ export default function TrackDeliveryPage() {
         </div>
 
         <div className="space-y-5">
-          {status === "created" && unpaid && (
+          {takingOffers && <OffersPanel deliveryId={delivery._id} onChosen={pay} onChanged={() => load()} />}
+
+          {status === "created" && unpaid && !takingOffers && (
             <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-5">
               <div className="flex items-start gap-3">
                 <CreditCard aria-hidden className="mt-0.5 size-5 shrink-0 text-amber-700" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-amber-900">Waiting for payment</p>
+                  <p className="text-sm font-medium text-amber-900">{agreed ? "Rider chosen: pay to confirm" : "Waiting for payment"}</p>
                   <p className="mt-0.5 text-[13px] text-amber-900/80">
-                    Pay by card, bank transfer, OPay or USSD. {scheduled ? "Your booking is held" : "We start finding a rider"} as soon as it&apos;s paid.
+                    Pay by card, bank transfer, OPay or USSD. {scheduled ? "Your booking is held" : agreed ? "Your rider heads to the pickup" : "We start finding a rider"} as soon as it&apos;s paid.
                     {delivery.paymentExpiresAt ? ` Unpaid bookings are cancelled at ${formatDateTime(delivery.paymentExpiresAt)}.` : " Unpaid bookings are cancelled after 15 minutes."}
                   </p>
                   <Button className="mt-3" onClick={pay} loading={paying}>
@@ -232,7 +249,13 @@ export default function TrackDeliveryPage() {
             </div>
           )}
 
-          {status === "created" && !unpaid && !scheduled && (
+          {assigning && (
+            <div className="flex items-center gap-2 rounded-lg border border-brand-hairline p-5 text-sm font-medium">
+              <Spinner className="text-brand-primary" /> Payment received. Confirming your rider
+            </div>
+          )}
+
+          {status === "created" && !unpaid && !scheduled && !assigning && (
             <div className="rounded-lg border border-brand-hairline p-5">
               <div className="flex items-center gap-2">
                 <Spinner className="text-brand-primary" />
@@ -259,6 +282,14 @@ export default function TrackDeliveryPage() {
                   </li>
                 ))}
               </ol>
+              {multi && status === "picked_up" && stop && (
+                <p className="mt-3 text-sm">
+                  <span className="font-medium">
+                    {dropped} of {stops.length} delivered.
+                  </span>{" "}
+                  <span className="text-brand-ink-muted">Next: {stop.name || stop.address}</span>
+                </p>
+              )}
               {eta && status !== "delivered" && (
                 <p className="mt-3 text-sm text-brand-ink-muted">
                   Arriving in about <span className="font-medium text-brand-ink">{eta} min</span>
@@ -315,13 +346,13 @@ export default function TrackDeliveryPage() {
           )}
 
           {!unpaid && ["created", "assigned", "picked_up", "rescue_requested"].includes(status) && (
-            <HandoverCodes deliveryId={delivery._id} refreshKey={status} recipientPhone={delivery.recipientPhone ?? delivery.dropoff?.phone} />
+            <HandoverCodes deliveryId={delivery._id} refreshKey={`${status}-${dropped}`} recipientPhone={delivery.recipientPhone ?? delivery.dropoff?.phone} />
           )}
 
           {status === "delivered" && (
             <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
-              <p className="text-sm font-medium text-emerald-800">Your package has been delivered.</p>
-              <p className="mt-0.5 text-[13px] text-emerald-800/80">Confirm once you have it so the rider gets paid.</p>
+              <p className="text-sm font-medium text-emerald-800">{multi ? `All ${stops.length} packages have been delivered.` : "Your package has been delivered."}</p>
+              <p className="mt-0.5 text-[13px] text-emerald-800/80">{multi ? "Confirm once everyone has theirs so the rider gets paid." : "Confirm once you have it so the rider gets paid."}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button onClick={() => setConfirmOpen(true)}>Confirm receipt</Button>
                 <Link href="/app/support/report?category=delivery%20problems" className="dash-btn dash-btn-danger-outline">
@@ -332,11 +363,15 @@ export default function TrackDeliveryPage() {
           )}
 
           <div className="rounded-lg border border-brand-hairline p-4">
-            <RouteStops pickup={delivery.pickup?.address} dropoff={delivery.dropoff?.address} />
+            {multi ? (
+              <StopList pickup={delivery.pickup?.address} stops={stops} currentId={status === "picked_up" ? stop?._id : undefined} />
+            ) : (
+              <RouteStops pickup={delivery.pickup?.address} dropoff={delivery.dropoff?.address} />
+            )}
             <div className="mt-3 divide-y divide-brand-hairline border-t border-brand-hairline">
               {(delivery.itemType || delivery.itemDetails?.type) && <KeyValue label="Item">{delivery.itemType ?? delivery.itemDetails?.type}</KeyValue>}
-              {delivery.recipientPhone && <KeyValue label="Recipient">{delivery.recipientPhone}</KeyValue>}
-              {delivery.fare?.totalFare ? <KeyValue label="Fare">{naira(delivery.fare.totalFare)}</KeyValue> : null}
+              {!multi && delivery.recipientPhone && <KeyValue label="Recipient">{delivery.recipientPhone}</KeyValue>}
+              {delivery.fare?.totalFare ? <KeyValue label={takingOffers ? "Your price" : agreed ? "Agreed price" : "Fare"}>{naira(delivery.fare.totalFare)}</KeyValue> : null}
               {delivery.payment?.method && (
                 <KeyValue label="Payment">
                   {PAYMENT_METHOD_LABEL[delivery.payment.method] ?? humanize(delivery.payment.method)}
@@ -378,6 +413,7 @@ export default function TrackDeliveryPage() {
       <ConfirmReceiptModal
         deliveryId={delivery._id}
         open={confirmOpen}
+        several={multi}
         onClose={() => setConfirmOpen(false)}
         onDone={() => {
           setConfirmOpen(false);

@@ -10,6 +10,7 @@ import { Button, KeyValue, Modal, Notice, StatusBadge } from "@/components/app/u
 import { errorMessage } from "@/lib/app/api";
 import { formatDate, humanize } from "@/lib/app/format";
 import { riderApi } from "@/lib/app/rider-api";
+import { PLATE_HINT, isValidPlate, normalizePlate } from "@/lib/app/plate";
 import { useRider } from "@/lib/app/rider-runtime";
 import { useSession } from "@/lib/app/session";
 import type { DriverProfile } from "@/lib/app/types";
@@ -93,13 +94,13 @@ function EditVehicle({ v, onClose, onSaved }: { v: DriverProfile; onClose: () =>
 
   const save = async () => {
     setError(null);
-    if (form.plateNumber && form.plateNumber.trim().length < 5) return setError("Plate numbers are at least 5 characters.");
+    if (form.plateNumber && !isValidPlate(form.plateNumber)) return setError(PLATE_HINT);
     const year = Number(form.vehicleYear);
     if (form.vehicleYear && !(year >= 1980 && year <= new Date().getFullYear() + 1)) return setError("Enter a valid vehicle year.");
     setBusy(true);
     try {
       const body = Object.fromEntries(
-        Object.entries(form)
+        Object.entries({ ...form, plateNumber: normalizePlate(form.plateNumber) })
           .map(([k, val]) => [k, k === "vehicleYear" ? (val ? Number(val) : undefined) : val.trim() || undefined])
           .filter(([, val]) => val !== undefined),
       );

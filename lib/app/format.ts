@@ -1,3 +1,5 @@
+import type { Delivery } from "./types";
+
 export type Tone = "neutral" | "info" | "success" | "warning" | "danger";
 
 export function naira(value?: number | string | null): string {
@@ -92,6 +94,15 @@ const DELIVERY_STATUS: Record<string, StatusMeta> = {
 
 export function deliveryStatus(status: string): StatusMeta {
   return DELIVERY_STATUS[status] ?? { label: humanize(status), tone: "neutral" };
+}
+
+/** The customer's view of a delivery, including one still agreeing a price. */
+export function customerDeliveryStatus(d: Pick<Delivery, "status" | "negotiation">): StatusMeta {
+  if (d.status === "created" && d.negotiation?.enabled) {
+    if (d.negotiation.status === "open") return { label: "Taking offers", tone: "info" };
+    if (d.negotiation.status === "awaiting_payment") return { label: "Pay to confirm rider", tone: "warning" };
+  }
+  return deliveryStatus(d.status);
 }
 
 export const DELIVERY_ACTIVE = ["created", "assigned", "picked_up", "in-transit", "rescue_requested"];

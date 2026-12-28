@@ -32,7 +32,7 @@ const RADII = [5, 10, 15, 25];
 const TONE: Record<DemandLevel, "neutral" | "warning" | "danger"> = { low: "neutral", medium: "warning", high: "danger", very_high: "danger" };
 
 export default function HotspotsPage() {
-  const { location, refreshJobs, noteActiveJob, setOnline, toggling } = useRider();
+  const { location, refreshJobs, noteActiveJob, openOffer, setOnline, toggling } = useRider();
   const router = useRouter();
   const [here, setHere] = useState<{ lat: number; lng: number } | null>(location ? { lat: location.lat, lng: location.lng } : null);
   // Riders see requests up to 25 km away, so start there.
@@ -113,6 +113,26 @@ export default function HotspotsPage() {
 
   /** Same endpoint and errors as an offer pop-up: POST /deliveries/:id/accept. */
   const acceptRequest = async (r: OpenRequest) => {
+    if (r.negotiable) {
+      // The customer is taking offers: accept their price or counter in the request pop-up.
+      openOffer({
+        _id: r.deliveryId,
+        status: "created",
+        createdAt: "",
+        referenceId: r.referenceId,
+        pickup: { address: r.pickup.address ?? "", lat: r.pickup.lat, lng: r.pickup.lng },
+        dropoff: { address: r.dropoff.address ?? "", lat: r.dropoff.lat ?? 0, lng: r.dropoff.lng ?? 0 },
+        stops: r.stops,
+        itemDetails: r.item,
+        fare: { totalFare: r.fare },
+        estimatedDistanceKm: r.tripDistanceKm ?? undefined,
+        estimatedDurationMin: r.tripMinutes ?? undefined,
+        distanceFromDriver: r.distanceFromYouKm,
+        negotiable: true,
+        negotiation: r.negotiation,
+      });
+      return;
+    }
     setAccepting(r.deliveryId);
     try {
       await riderApi.acceptDelivery(r.deliveryId);

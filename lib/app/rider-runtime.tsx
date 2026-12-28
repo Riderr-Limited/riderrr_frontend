@@ -2,9 +2,12 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
+import { toast } from "sonner";
 import { errorMessage, useServerUrl } from "./api";
+import { naira } from "./format";
 import { useInterval } from "./hooks";
 import type { Coords } from "./maps";
+import type { RiderNegotiation } from "./negotiation";
 import { errands as errandsApi, pod as podApi } from "./services";
 import {
   ACTIVE_JOB_STATUSES,
@@ -23,6 +26,7 @@ import {
   type Ride,
   type WorkBlockCode,
 } from "./rider-api";
+import { dropoffSummary } from "./stops";
 import { getAccessToken } from "./storage";
 import type { Delivery } from "./types";
 
@@ -37,7 +41,19 @@ const ACTIVE_POLL_MS = 30000;
 /** How often to re-read online status from the server. */
 const ONLINE_SYNC_MS = 60000;
 
-export type Offer = { kind: "delivery"; job: DeliveryOffer } | { kind: "ride"; job: Ride };
+/** How long after the customer's payment deadline to stop showing "waiting for payment". */
+const PAYMENT_GRACE_MS = 60000;
+
+/** `pinned`: opened by the rider from the hotspots list, so polling doesn't replace it. */
+export type Offer = { kind: "delivery"; job: DeliveryOffer; pinned?: boolean } | { kind: "ride"; job: Ride; pinned?: boolean };
+
+/** Negotiated request: the customer chose this rider and is paying. Not a job yet. */
+export interface ChosenOffer {
+  deliveryId: string;
+  youReceive: number | null;
+  paymentDueBy: string | null;
+  pickupAddress?: string;
+}
 
 export interface WorkBlock {
   code: WorkBlockCode;
@@ -82,6 +98,11 @@ interface RiderRuntime {
   locationError: string | null;
   offer: Offer | null;
   dismissOffer: (id: string) => void;
+  /** Show a request from a list as the current offer (to accept the customer's price or counter). */
+  openOffer: (job: DeliveryOffer) => void;
+  /** Update the open request's negotiation after sending or withdrawing an offer. */
+  updateNegotiation: (id: string, change: Partial<RiderNegotiation>) => void;
+  chosenOffer: ChosenOffer | null;
   activeDeliveries: Delivery[];
   allDeliveries: Delivery[];
   deliveriesLoaded: boolean;
@@ -129,6 +150,7 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
   const [location, setLocation] = useState<Coords | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [offer, setOffer] = useState<Offer | null>(null);
+  const [chosenOffer, setChosenOffer] = useState<ChosenOffer | null>(null);
   const [allDeliveries, setAllDeliveries] = useState<Delivery[]>([]);
   const [deliveriesLoaded, setDeliveriesLoaded] = useState(false);
   const [activeRide, setActiveRide] = useState<Ride | null>(null);
@@ -392,6 +414,25 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
 
   /* ------------------------------- Offers ------------------------------ */
 
+  // The socket handlers below read these without reconnecting on every change.
+  const offerRef = useRef(offer);
+  const chosenRef = useRef(chosenOffer);
+  useEffect(() => {
+    offerRef.current = offer;
+    chosenRef.current = chosenOffer;
+  }, [offer, chosenOffer]);
+
+  const dismissOffer = useCallback((id: string) => {
+    dismissed.current.add(id);
+    setOffer((o) => (o?.job._id === id ? null : o));
+  }, []);
+
+  const openOffer = useCallback((job: DeliveryOffer) => setOffer({ kind: "delivery", job, pinned: true }), []);
+
+  const updateNegotiation = useCallback((id: string, change: Partial<RiderNegotiation>) => {
+    setOffer((o) => (o?.kind === "delivery" && o.job._id === id && o.job.negotiation ? { ...o, job: { ...o.job, negotiation: { ...o.job.negotiation, ...change } } } : o));
+  }, []);
+
   // Free riders, and busy riders with room for another nearby delivery/errand, still get offers.
   const shouldLookForOffers = isOnline && canWork && jobsLoaded && canTakeMore;
 
@@ -443,7 +484,9 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
     const next = candidates[0] ?? null;
     setOffer((current) => {
       // Keep showing the current offer while it's still open.
-      if (current && candidates.some((c) => c.job._id === current.job._id)) return current;
+      const fresh = current && candidates.find((c) => c.job._id === current.job._id);
+      if (current && fresh) return withLatestPrice(current, fresh);
+      if (current?.pinned) return current;
       if (next) notify(next);
       return next;
     });
@@ -474,15 +517,54 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
     };
     socket.on("delivery:new_request", check);
     socket.on("ride:new_request", check);
+
+    // Negotiated requests. All amounts arrive as what the rider receives.
+    type Event = { deliveryId?: string; youReceive?: number; customerOffer?: number; amount?: number; paymentDueBy?: string } | undefined;
+    const mine = (p: Event) => {
+      const o = offerRef.current;
+      return o?.kind === "delivery" && !!p?.deliveryId && o.job._id === String(p.deliveryId) ? o.job : null;
+    };
+    socket.on("delivery:price_updated", (p: Event) => {
+      const amount = Number(p?.youReceive ?? p?.customerOffer);
+      if (mine(p) && amount) updateNegotiation(String(p!.deliveryId), { customerOffer: amount });
+    });
+    socket.on("delivery:offer_selected", (p: Event) => {
+      if (!p?.deliveryId) return;
+      const job = mine(p);
+      const youReceive = Number(p.youReceive ?? p.amount) || null;
+      setChosenOffer({ deliveryId: String(p.deliveryId), youReceive, paymentDueBy: p.paymentDueBy ?? null, pickupAddress: job?.pickup?.address });
+      dismissOffer(String(p.deliveryId));
+      toast.success("The customer chose you. Wait for their payment before you go to the pickup.");
+      systemNotify("Your offer was chosen", `${youReceive ? `You'll receive ${naira(youReceive)}. ` : ""}Wait for the customer's payment.`, `offer-${p.deliveryId}`);
+    });
+    socket.on("delivery:offer_declined", (p: Event) => {
+      if (!p?.deliveryId) return;
+      if (mine(p)) toast.info("The customer chose another rider. New requests will keep coming.");
+      dismissOffer(String(p.deliveryId));
+    });
+    // Paid: the job is now assigned to this rider.
+    socket.on("delivery:assigned", (p: Event) => {
+      refreshJobs();
+      if (!p?.deliveryId || chosenRef.current?.deliveryId !== String(p.deliveryId)) return;
+      setChosenOffer(null);
+      toast.success("Payment received. Head to the pickup.");
+      systemNotify("Payment received", "Head to the pickup.", `offer-${p.deliveryId}`);
+    });
     return () => {
       socket.disconnect();
     };
-  }, [isOnline, canWork, pollOffers, serverUrl]);
+  }, [isOnline, canWork, pollOffers, serverUrl, dismissOffer, updateNegotiation, refreshJobs]);
 
-  const dismissOffer = useCallback((id: string) => {
-    dismissed.current.add(id);
-    setOffer((o) => (o?.job._id === id ? null : o));
-  }, []);
+  // Stop showing "waiting for payment" once the job is assigned (if the event was missed),
+  // or when the customer didn't pay in time (the server cancels it and notifies the rider).
+  const chosenAssigned = !!chosenOffer && allDeliveries.some((d) => d._id === chosenOffer.deliveryId);
+  useEffect(() => {
+    if (!chosenOffer) return;
+    const due = chosenOffer.paymentDueBy ? new Date(chosenOffer.paymentDueBy).getTime() + PAYMENT_GRACE_MS : null;
+    if (!chosenAssigned && !due) return;
+    const t = window.setTimeout(() => setChosenOffer(null), chosenAssigned ? 0 : Math.max(0, due! - Date.now()));
+    return () => window.clearTimeout(t);
+  }, [chosenOffer, chosenAssigned]);
 
   const clearBlock = useCallback(() => setBlock(null), []);
 
@@ -511,6 +593,9 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
         locationError,
         offer,
         dismissOffer,
+        openOffer,
+        updateNegotiation,
+        chosenOffer,
         activeDeliveries,
         allDeliveries,
         deliveriesLoaded,
@@ -525,15 +610,26 @@ export function RiderRuntimeProvider({ children }: { children: React.ReactNode }
   );
 }
 
+/** The customer may have changed their price since the last poll. The list doesn't include the rider's own offer, so keep it. */
+function withLatestPrice(current: Offer, fresh: Offer): Offer {
+  if (current.kind !== "delivery" || fresh.kind !== "delivery") return current;
+  const was = current.job.negotiation;
+  const now = fresh.job.negotiation;
+  if (!was || !now || (was.customerOffer === now.customerOffer && was.expiresAt === now.expiresAt)) return current;
+  return { ...current, job: { ...current.job, negotiation: { ...was, ...now, myOffer: now.myOffer ?? was.myOffer } } };
+}
+
 function notify(offer: Offer) {
+  const to = offer.kind === "delivery" ? dropoffSummary(offer.job) : offer.job.dropoff?.address;
+  systemNotify(offer.kind === "ride" ? "New ride request" : "New delivery request", `${offer.job.pickup?.address ?? "Pickup"} → ${to ?? "Drop-off"}`, `offer-${offer.job._id}`);
+}
+
+/** A browser notification, only while the tab is in the background. */
+function systemNotify(title: string, body: string, tag: string) {
   if (typeof document === "undefined" || document.visibilityState === "visible") return;
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   try {
-    const n = new Notification(offer.kind === "ride" ? "New ride request" : "New delivery request", {
-      body: `${offer.job.pickup?.address ?? "Pickup"} → ${offer.job.dropoff?.address ?? "Drop-off"}`,
-      icon: "/icons/icon-192.png",
-      tag: `offer-${offer.job._id}`,
-    });
+    const n = new Notification(title, { body, icon: "/icons/icon-192.png", tag });
     n.onclick = () => {
       window.focus();
       n.close();

@@ -7,7 +7,8 @@ import { RouteStops } from "@/components/dashboard/primitives";
 import { cn } from "@/lib/utils";
 import { humanize, naira } from "@/lib/app/format";
 import { REQUEST_BLOCK, requestBlockLabel, type OpenRequest } from "@/lib/app/rider-api";
-import { Button } from "../ui";
+import { dropoffSummary } from "@/lib/app/stops";
+import { Button, StatusBadge } from "../ui";
 
 /**
  * A delivery request from the hotspots map. `showReason` is false when the whole list is
@@ -47,9 +48,12 @@ export const OpenRequestCard = forwardRef<
             </p>
             <p className="mt-0.5 text-[13px] text-brand-ink-muted">{[r.referenceId, trip].filter(Boolean).join(" · ")}</p>
           </div>
-          <p className={cn("shrink-0 text-base font-semibold tabular-nums", !r.canAccept && "text-brand-ink-muted")}>{naira(r.fare)}</p>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <p className={cn("text-base font-semibold tabular-nums", !r.canAccept && "text-brand-ink-muted")}>{naira(r.fare)}</p>
+            {r.negotiable && <StatusBadge tone="info">Taking offers</StatusBadge>}
+          </div>
         </div>
-        <RouteStops pickup={r.pickup.address} dropoff={r.dropoff.address} className="mt-3" />
+        <RouteStops pickup={r.pickup.address} dropoff={dropoffSummary(r)} className="mt-3" />
         {(r.item?.type || r.item?.description || r.customer?.name) && (
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-brand-ink-muted">
             {(r.item?.type || r.item?.description) && (
@@ -87,7 +91,7 @@ export const OpenRequestCard = forwardRef<
           </p>
         )}
         <Button size="sm" onClick={onAccept} loading={accepting} disabled={!r.canAccept || disabled}>
-          Accept
+          {r.negotiable ? "Make an offer" : "Accept"}
         </Button>
       </div>
     </li>

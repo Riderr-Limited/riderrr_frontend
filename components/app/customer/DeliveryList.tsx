@@ -6,8 +6,10 @@ import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { RouteStops } from "@/components/dashboard/primitives";
 import { errorMessage } from "@/lib/app/api";
-import { deliveryStatus, formatDateTime, isPaymentSettled, naira } from "@/lib/app/format";
+import { customerDeliveryStatus, formatDateTime, isPaymentSettled, naira } from "@/lib/app/format";
+import { isTakingOffers } from "@/lib/app/negotiation";
 import { deliveries } from "@/lib/app/services";
+import { deliveredCount, dropoffSummary, hasStops } from "@/lib/app/stops";
 import { AlreadyPaidError, startCheckout } from "@/lib/app/checkout";
 import type { Delivery } from "@/lib/app/types";
 import { Button, ReasonModal, StatusBadge } from "../ui";
@@ -38,10 +40,12 @@ export function DeliveryList({ items, onChanged }: { items: Delivery[]; onChange
     <>
       <ul className="divide-y divide-brand-hairline overflow-hidden rounded-lg border border-brand-hairline">
         {items.map((d) => {
-          const meta = deliveryStatus(d.status);
+          const meta = customerDeliveryStatus(d);
+          const takingOffers = isTakingOffers(d);
           const unpaid = !isPaymentSettled(d);
-          const canPay = d.status === "created" && unpaid;
-          const canCancel = d.status === "created" || d.status === "rescue_requested";
+          const canPay = d.status === "created" && unpaid && !takingOffers;
+          // Once a stop is delivered the server refuses to cancel (STOPS_ALREADY_DELIVERED).
+          const canCancel = d.status === "created" || (d.status === "rescue_requested" && deliveredCount(d) === 0);
           const canConfirm = d.status === "delivered";
           const hasActions = canPay || canCancel || canConfirm;
 
@@ -51,7 +55,7 @@ export function DeliveryList({ items, onChanged }: { items: Delivery[]; onChange
                 href={`/app/deliveries/${d._id}`}
                 className="flex items-start gap-4 px-4 py-4 transition-colors hover:bg-brand-canvas-soft/60 sm:px-5"
               >
-                <RouteStops pickup={d.pickup?.address} dropoff={d.dropoff?.address} className="flex-1" />
+                <RouteStops pickup={d.pickup?.address} dropoff={dropoffSummary(d)} className="flex-1" />
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
                   <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
                   <span className="text-xs text-brand-ink-faint">{formatDateTime(d.createdAt)}</span>
@@ -65,6 +69,11 @@ export function DeliveryList({ items, onChanged }: { items: Delivery[]; onChange
                     <Button size="sm" onClick={() => setConfirmId(d._id)}>
                       Confirm receipt
                     </Button>
+                  )}
+                  {takingOffers && (
+                    <Link href={`/app/deliveries/${d._id}`} className="dash-btn dash-btn-primary dash-btn-sm">
+                      See offers
+                    </Link>
                   )}
                   {canPay && (
                     <Button size="sm" loading={payingId === d._id} onClick={() => pay(d)}>
@@ -108,6 +117,7 @@ export function DeliveryList({ items, onChanged }: { items: Delivery[]; onChange
       <ConfirmReceiptModal
         deliveryId={confirmId}
         open={!!confirmId}
+        several={hasStops(items.find((d) => d._id === confirmId))}
         onClose={() => setConfirmId(null)}
         onDone={() => {
           setConfirmId(null);

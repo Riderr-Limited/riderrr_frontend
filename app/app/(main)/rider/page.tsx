@@ -11,11 +11,12 @@ import { BreakControl } from "@/components/app/rider/BreakControl";
 import { Panel, ProgressBar, WorkBlockNotice } from "@/components/app/rider/kit";
 import { Notice, Section, Spinner, StatusBadge } from "@/components/app/ui";
 import { cn } from "@/lib/utils";
-import { formatDateTime, greeting, /* humanize, */ naira, rideStatus } from "@/lib/app/format";
+import { formatDateTime, formatTime, greeting, /* humanize, */ naira, rideStatus } from "@/lib/app/format";
 import { useResource } from "@/lib/app/hooks";
 import { /* ACTIVE_JOB_LABEL, activeJobHref, */ riderApi, type KycStatus } from "@/lib/app/rider-api";
 import { WorkBlockError, blockRoute, useRider } from "@/lib/app/rider-runtime";
 import { useSession } from "@/lib/app/session";
+import { shortAddress } from "@/lib/app/stops";
 
 const NEXT_STEP_COPY: Record<string, { title: string; body: string; cta: string; href: string }> = {
   submit_nin: { title: "Verify your identity to start riding", body: "Three quick checks: your NIN, a live selfie and your vehicle documents.", cta: "Start verification", href: "/app/rider/onboarding" },
@@ -30,7 +31,7 @@ const NEXT_STEP_COPY: Record<string, { title: string; body: string; cta: string;
 export default function RiderHome() {
   const router = useRouter();
   const user = useSession((s) => s.user);
-  const { kyc, kycLoaded, canWork, block, isIndividual, isOnline, busy, activeJob, activeJobs, canTakeMore, maxJobs, stackRadiusKm, toggling, setOnline, location, locationError, activeDeliveries, activeRide, deliveriesLoaded } = useRider();
+  const { kyc, kycLoaded, canWork, block, isIndividual, isOnline, busy, activeJob, activeJobs, canTakeMore, maxJobs, stackRadiusKm, toggling, setOnline, chosenOffer, location, locationError, activeDeliveries, activeRide, deliveriesLoaded } = useRider();
   const [confirmOffline, setConfirmOffline] = useState(false);
   const dash = useResource(riderApi.dashboard, { enabled: !!kyc?.canWork, pollMs: 120000 });
   const schedule = useResource(riderApi.schedule, { enabled: !!kyc?.canWork });
@@ -88,6 +89,18 @@ export default function RiderHome() {
           <button type="button" className="mt-1.5 font-medium underline" onClick={toggle} disabled={toggling}>
             Go online now
           </button>
+        </Notice>
+      )}
+
+      {chosenOffer && (
+        <Notice tone="success" className="mb-6">
+          <p className="font-medium">
+            The customer chose you{chosenOffer.youReceive ? `. You'll receive ${naira(chosenOffer.youReceive)}` : ""}.
+          </p>
+          <p className="mt-0.5">
+            Waiting for their payment{chosenOffer.paymentDueBy ? ` (by ${formatTime(chosenOffer.paymentDueBy)})` : ""}. We&apos;ll tell you when to go to the pickup
+            {chosenOffer.pickupAddress ? ` at ${shortAddress(chosenOffer.pickupAddress)}` : ""}.
+          </p>
         </Notice>
       )}
 

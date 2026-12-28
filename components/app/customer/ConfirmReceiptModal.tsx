@@ -10,6 +10,8 @@ import { Button, KeyValue, Modal, Notice, StarRating } from "../ui";
 type Props = {
   deliveryId: string | null;
   open: boolean;
+  /** Several drop-offs: ask about everyone's package. */
+  several?: boolean;
   onClose: () => void;
   onDone: () => void;
 };
@@ -22,6 +24,7 @@ export function ConfirmReceiptModal(props: Props) {
 function ConfirmReceiptBody({
   deliveryId,
   open,
+  several,
   onClose,
   onDone,
 }: Props) {
@@ -82,7 +85,7 @@ function ConfirmReceiptBody({
       open={open}
       onClose={busy ? () => {} : onClose}
       title="Confirm delivery"
-      description="Only confirm once you have your package."
+      description={several ? "Only confirm once everyone has their package." : "Only confirm once you have your package."}
       size="sm"
       footer={
         <>
@@ -90,7 +93,7 @@ function ConfirmReceiptBody({
             Not yet
           </Button>
           <Button onClick={confirm} loading={busy}>
-            I received it
+            {several ? "All delivered" : "I received it"}
           </Button>
         </>
       }

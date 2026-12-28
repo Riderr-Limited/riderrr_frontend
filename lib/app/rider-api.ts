@@ -3,7 +3,8 @@
 // older records and company riders leave some of them out.
 import axios from "axios";
 import { api } from "./api";
-import type { Delivery } from "./types";
+import type { RiderNegotiation } from "./negotiation";
+import type { Delivery, DeliveryStop } from "./types";
 
 type Envelope<T> = { success: boolean; message?: string; code?: string; data: T };
 
@@ -129,6 +130,7 @@ export interface ScheduledItem {
   releaseAt?: string;
   pickup: { address: string; lat: number; lng: number };
   dropoff: { address: string; lat: number; lng: number };
+  stops?: DeliveryStop[];
   item?: { type?: string; description?: string; weight?: number };
   fare?: number;
   estimatedDistanceKm?: number;
@@ -262,6 +264,9 @@ export interface DeliveryOffer extends Delivery {
   distanceFromDriver?: number;
   estimatedPickupTime?: number;
   payment?: { method?: string; status?: string; isPaid?: boolean; cashOnDelivery?: boolean };
+  /** The customer is taking offers: accept their price or counter, instead of accepting the job. */
+  negotiable?: boolean;
+  negotiation?: RiderNegotiation | null;
 }
 
 export interface RideStop {
@@ -498,6 +503,9 @@ export interface OpenRequest {
   referenceId?: string;
   pickup: { address?: string; lat: number; lng: number };
   dropoff: { address?: string; lat?: number; lng?: number };
+  stops?: DeliveryStop[];
+  negotiable?: boolean;
+  negotiation?: RiderNegotiation | null;
   item?: { type?: string; description?: string; weight?: number };
   fare: number;
   currency?: string;
@@ -662,7 +670,8 @@ const data = <T>(p: Promise<{ data: Envelope<T> }>) => p.then((r) => r.data.data
 export const riderApi = {
   /* Onboarding */
   kycStatus: () => data<KycStatus>(api.get("/kyc/status")),
-  submitNin: (nin: string) => data<KycStatus>(api.post("/kyc/nin", { nin, consent: true })),
+  /** The server waits up to 45 s for NIMC, so wait longer than that: a timeout here would also count as "server down". */
+  submitNin: (nin: string) => data<KycStatus>(api.post("/kyc/nin", { nin, consent: true }, { timeout: 60000 })),
   submitSelfie: (file: Blob) => {
     const form = new FormData();
     form.append("selfie", file, "selfie.jpg");
@@ -733,8 +742,13 @@ export const riderApi = {
   declineDelivery: (id: string, reason?: string) => api.post(`/deliveries/${id}/reject`, reason ? { reason } : {}),
   /** Needs the customer's pickup code (6 digits or scanned QR text). */
   pickedUp: (id: string, code?: string) => api.post<Envelope<unknown>>(`/deliveries/${id}/start`, code ? { code } : {}).then((r) => r.data),
-  /** Needs the recipient's delivery code (6 digits or scanned QR text). */
-  delivered: (id: string, code?: string) => api.post<Envelope<unknown>>(`/deliveries/${id}/complete`, code ? { code } : {}).then((r) => r.data),
+  /** Needs the recipient's delivery code (6 digits or scanned QR text). Several stops: once per stop, `allDelivered: false` until the last. */
+  delivered: (id: string, code?: string) =>
+    api
+      .post<Envelope<{ allDelivered?: boolean; stopsRemaining?: number; delivery?: Partial<Delivery> } | undefined>>(`/deliveries/${id}/complete`, code ? { code } : {})
+      .then((r) => r.data),
+  /** Several stops: go to this one next, e.g. when a recipient isn't in yet. */
+  setNextStop: (id: string, stopId: string) => api.post<Envelope<unknown>>(`/deliveries/${id}/stops/${stopId}/next`).then((r) => r.data),
   activeJobs: () => data<ActiveJobs>(api.get("/driver/active-jobs")),
   marketplace: (params: { lat?: number; lng?: number; radiusKm?: number }) =>
     data<{ items: ScheduledItem[]; radiusKm: number; count: number }>(api.get("/deliveries/marketplace", { params })),

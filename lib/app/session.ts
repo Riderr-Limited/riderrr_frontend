@@ -19,7 +19,7 @@ interface SessionState {
   hydrate: () => void;
   setUser: (user: AppUser | null) => void;
   login: (emailOrPhone: string, password: string) => Promise<AppUser>;
-  signup: (data: { name: string; email: string; phone: string; password: string }) => Promise<{ requiresVerification: boolean }>;
+  signup: (data: { name: string; email: string; phone: string; password: string; referralCode?: string }) => Promise<{ requiresVerification: boolean }>;
   signupRider: (data: IndividualSignup) => Promise<void>;
   verifyEmail: (email: string, token: string) => Promise<void>;
   resendCode: (email: string) => Promise<void>;
@@ -66,13 +66,14 @@ export const useSession = create<SessionState>((set, get) => ({
     return user;
   },
 
-  signup: async ({ name, email, phone, password }) => {
+  signup: async ({ name, email, phone, password, referralCode }) => {
     const res = await api.post("/auth/signup", {
       name,
       email,
       phone,
       password,
       role: "customer",
+      ...(referralCode ? { referralCode } : {}),
     });
     const { accessToken, refreshToken, user } = res.data.data;
     writeTokens(accessToken, refreshToken);

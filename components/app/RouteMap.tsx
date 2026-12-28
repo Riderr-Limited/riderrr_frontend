@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { loadGoogleMaps, mapsAuthFailed, onMapsAuthFailure } from "@/lib/app/maps";
 
 type LatLng = { lat: number; lng: number };
+type MapStop = LatLng & { order: number; address?: string; status?: string };
 
 const MAP_STYLES = [
   { featureType: "poi", stylers: [{ visibility: "off" }] },
@@ -19,25 +20,28 @@ function valid(p?: LatLng | null): p is LatLng {
 }
 
 /**
- * Pickup, drop-off and (optionally) the rider's live position.
+ * Pickup, drop-off and (optionally) the rider's live position. With several
+ * drop-offs, pass `stops`: they're numbered and joined in order instead.
  * Re-fits the view only when the stops change, so a moving rider doesn't fight the user's zoom.
  */
 export function RouteMap({
   pickup,
   dropoff,
+  stops,
   rider,
   self,
   className,
 }: {
   pickup?: LatLng | null;
   dropoff?: LatLng | null;
+  stops?: MapStop[];
   rider?: LatLng | null;
   self?: LatLng | null;
   className?: string;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<any>(null);
-  const layers = useRef<{ pickup?: any; dropoff?: any; rider?: any; self?: any; line?: any }>({});
+  const layers = useRef<{ pickup?: any; dropoff?: any; rider?: any; self?: any; line?: any; stops?: any[] }>({});
   const [state, setState] = useState<"loading" | "ready" | "unavailable">("loading");
 
   // A rejected key makes Google paint its own error box; show ours instead.
@@ -70,6 +74,10 @@ export function RouteMap({
     };
   }, []);
 
+  const several = (stops ?? []).filter(valid);
+  const multi = several.length > 1;
+  const stopsKey = multi ? several.map((s) => `${s.order}:${s.lat},${s.lng}:${s.status ?? ""}`).join("|") : "";
+
   // Stops + route line; fit bounds when they change.
   useEffect(() => {
     if (state !== "ready") return;
@@ -97,13 +105,29 @@ export function RouteMap({
     };
 
     place("pickup", pickup, dot("#ffffff", "#31302e"), "Pickup");
-    place("dropoff", dropoff, dot("#1e5fd8", "#ffffff"), "Drop-off");
+    place("dropoff", multi ? null : dropoff, dot("#1e5fd8", "#ffffff"), "Drop-off");
 
+    L.stops?.forEach((marker) => marker.setMap(null));
+    L.stops = multi
+      ? several.map(
+          (s) =>
+            new google.maps.Marker({
+              map: m,
+              position: { lat: s.lat, lng: s.lng },
+              title: `Stop ${s.order}${s.address ? `: ${s.address}` : ""}`,
+              icon: dot(s.status === "delivered" ? "#059669" : "#1e5fd8", "#ffffff", 11),
+              label: { text: s.status === "delivered" ? "✓" : String(s.order), color: "#ffffff", fontSize: "12px", fontWeight: "600" },
+              zIndex: 2,
+            }),
+        )
+      : [];
+
+    const ends = multi ? several : valid(dropoff) ? [dropoff] : [];
     L.line?.setMap(null);
-    if (valid(pickup) && valid(dropoff)) {
+    if (valid(pickup) && ends.length) {
       L.line = new google.maps.Polyline({
         map: m,
-        path: [pickup, dropoff],
+        path: [pickup, ...ends].map((p) => ({ lat: p.lat, lng: p.lng })),
         strokeOpacity: 0,
         icons: [
           {
@@ -115,7 +139,7 @@ export function RouteMap({
       });
     }
 
-    const pts = [pickup, dropoff, rider, self].filter(valid);
+    const pts = [pickup, ...ends, rider, self].filter(valid);
     if (pts.length === 1) {
       m.setCenter(pts[0]);
       m.setZoom(15);
@@ -125,7 +149,7 @@ export function RouteMap({
       m.fitBounds(bounds, 56);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng]);
+  }, [state, pickup?.lat, pickup?.lng, multi ? null : dropoff?.lat, multi ? null : dropoff?.lng, stopsKey]);
 
   // Live positions move without refitting.
   useEffect(() => {
